@@ -171,6 +171,9 @@ fn check_setup(root: &Path, cfg: &Config, out: &mut Vec<Finding>) -> Result<()> 
     if cfg.agents.claude {
         required.extend(["CLAUDE.md", ".claude/settings.json"]);
     }
+    if cfg.agents.codex {
+        required.push(".codex/config.toml");
+    }
     if cfg.agents.gemini {
         required.push(".gemini/settings.json");
     }
@@ -183,6 +186,17 @@ fn check_setup(root: &Path, cfg: &Config, out: &mut Vec<Finding>) -> Result<()> 
                 format!("{path} is not in [paths] protected; agents could change it"),
             ));
         }
+    }
+
+    // The generated hooks call `manny` by name; if it isn't on PATH every hook fails open.
+    match Command::new("manny").arg("--version").output() {
+        Ok(o) if o.status.success() => {
+            out.push(f(Level::Ok, "manny is on PATH, so agent hooks can run"))
+        }
+        _ => out.push(f(
+            Level::Error,
+            "manny is not on PATH; agent hooks will fail and allow everything",
+        )),
     }
 
     // Ask git itself, so every .gitignore rule and global excludes file counts.

@@ -72,3 +72,11 @@ pub fn load(root: &Path) -> Result<(Config, String)> {
     let cfg = toml::from_str(&raw).with_context(|| format!("invalid {}", path.display()))?;
     Ok((cfg, raw))
 }
+
+/// The nearest directory at or above `start` that holds a manny.toml.
+pub fn find_root(start: &Path) -> Option<std::path::PathBuf> {
+    start
+        .ancestors()
+        .find(|d| d.join(FILE).is_file())
+        .map(Path::to_path_buf)
+}

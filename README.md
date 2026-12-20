@@ -12,16 +12,19 @@
 
 ## Status
 
-**Phase 1 (Core & Alignment) is working:** `manny init`, `manny sync` and `manny check [--setup]`. Later phases are not built yet.
+**Phases 1 and 2 are working:** `manny init`, `sync`, `check [--setup]`, `hook` and `verify`. Phases 3 and 4 are not built yet.
 
 ```sh
-cargo install --path crates/manny-cli   # installs the `manny` binary
+cargo install --path crates/manny-cli   # installs the `manny` binary (must be on PATH for hooks)
 cd your-project
 manny init --template rust-cli          # or: manny init --list
 manny check --setup                     # exits 1 on any error
+manny verify                            # run at the end of an agent's turn
 ```
 
 `manny sync` never overwrites a file it did not create, or one edited by hand since the last sync, unless you pass `--force`.
+
+`manny sync` wires `manny hook` into all three agents: Claude Code `PreToolUse` in `.claude/settings.json`, Codex `PreToolUse` in `.codex/config.toml`, and Gemini CLI `BeforeTool` in `.gemini/settings.json`. Codex runs project hooks only after you trust the project and the hook (`/hooks`). The hook blocks edits to protected paths, changes to existing files in create-only paths, and blocked commands. It cannot see a file changed through a shell command (for example `sed -i`); `manny verify` catches those from `git status`. Events go to `~/.manny/events.jsonl` (set `MANNY_HOME` to move it).
 
 ---
 

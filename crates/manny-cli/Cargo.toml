@@ -13,3 +13,4 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 manny-core = { path = "../manny-core" }
+serde_json.workspace = true

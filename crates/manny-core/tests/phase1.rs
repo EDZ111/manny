@@ -124,7 +124,7 @@ fn setup_gate() {
         check(d, true)
             .unwrap()
             .into_iter()
-            .filter(|f| f.level == Level::Error)
+            .filter(|f| f.level == Level::Error && !f.message.contains("PATH"))
             .map(|f| f.message)
             .collect()
     };
