@@ -1,1 +1,5 @@
 /target
+# Secrets (added by manny)
+.env
+.env.*
+!.env.example

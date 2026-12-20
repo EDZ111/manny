@@ -636,7 +636,15 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
     let start = start.canonicalize().unwrap_or(start);
-    let root = manny_core::config::find_root(&start).unwrap_or(start);
+    // Started outside a project (e.g. from Finder): show the first project in the explorer
+    // instead of a folder that isn't one.
+    let root = manny_core::config::find_root(&start)
+        .or_else(|| {
+            dashboard::projects(&start)
+                .into_iter()
+                .find(|p| manny_core::config::find_root(p).as_ref() == Some(p))
+        })
+        .unwrap_or(start);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

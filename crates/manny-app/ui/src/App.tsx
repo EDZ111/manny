@@ -178,13 +178,13 @@ export function App() {
               <p>Run `manny init` in the project, or open manny-app with a project path.</p>
             </div>
           ) : !snap ? null : tab === "brief" ? (
-            <BriefView root={snap.root} />
+            <BriefView key={snap.root} root={snap.root} />
           ) : tab === "brainstorm" ? (
-            <BrainstormView root={snap.root} onDiagrams={() => setTab("diagrams")} />
+            <BrainstormView key={snap.root} root={snap.root} onDiagrams={() => setTab("diagrams")} />
           ) : tab === "diagrams" ? (
-            <DiagramsView root={snap.root} />
+            <DiagramsView key={snap.root} root={snap.root} />
           ) : tab === "ask" ? (
-            <AskView root={snap.root} onApplied={load} />
+            <AskView key={snap.root} root={snap.root} onApplied={load} />
           ) : tab === "health" ? (
             <HealthView snap={snap} />
           ) : tab === "map" ? (
