@@ -1,6 +1,7 @@
 // Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
 import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } from "./api";
 
+let mockCurrent = "";
 let mockDb = "";
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
@@ -173,6 +174,47 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
         architecture: { nodes: [] },
         database: "erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ ORDER_LINE : contains\n  CAKE ||--o{ ORDER_LINE : \"sold in\"",
       };
+    case "current_architecture":
+      return { has_code: true, current: mockCurrent };
+    case "review_architecture":
+      return {
+        summary: "## Overview\n\nA Laravel monolith with Blade views over MySQL.\n\n## Unknowns\n\nHow it is deployed.",
+        issues: [
+          { severity: "high", title: "No rate limit on login", detail: "routes/web.php exposes /login without throttling; add throttle middleware.", files: ["routes/web.php"] },
+          { severity: "medium", title: "Queue runs on the sync driver", detail: "Mail is sent inside requests; use a database or Redis queue.", files: ["config/queue.php"] },
+        ],
+        plan: null,
+        architecture: null,
+        database: "erDiagram\n  USER ||--o{ ORDER : places",
+      };
+    case "save_architecture_review":
+      mockCurrent = "# Current architecture\n\nA Laravel monolith.\n\n## Issues\n\n- **[high] No rate limit on login**";
+      return { wrote: ["docs/architecture/current.md", "docs/diagrams/database.mmd"], draw_error: null };
+    case "brainstorm_options":
+      return [
+        {
+          name: "Modular monolith",
+          summary: "Keep Laravel, split the code into shop, orders and accounts modules, and move mail to a Redis queue.",
+          components: ["Laravel 12 app", "MySQL", "Redis queue + Horizon"],
+          pros: ["Small change from today", "One deploy"],
+          cons: ["Scales as one unit"],
+          effort: "small: mostly moving code",
+          fixes: ["No rate limit on login", "Queue runs on the sync driver"],
+          diagram: "flowchart LR\n  Browser --> App[Laravel app]\n  App --> DB[(MySQL)]\n  App --> Q[Redis queue]",
+          references: ["https://github.com/donnemartin/system-design-primer"],
+        },
+        {
+          name: "API + SPA",
+          summary: "Laravel becomes a JSON API behind a React front end, with jobs on SQS.",
+          components: ["React SPA", "Laravel API", "MySQL", "SQS workers"],
+          pros: ["Front end and API scale apart"],
+          cons: ["Two deploys", "Rewrite of the views"],
+          effort: "large: the views are rewritten",
+          fixes: ["Queue runs on the sync driver"],
+          diagram: "flowchart LR\n  SPA --> API[Laravel API]\n  API --> DB[(MySQL)]\n  API --> SQS --> W[Workers]",
+          references: [],
+        },
+      ];
     case "brainstorm_apply":
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
       return { wrote: ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/database.mmd"], draw_error: null };

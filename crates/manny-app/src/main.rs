@@ -1,7 +1,7 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
 use manny_core::assistant::{self, Changes};
-use manny_core::brainstorm::{self, Msg, Plan};
+use manny_core::brainstorm::{self, Choice, Msg, Plan, Review};
 use manny_core::check::Level;
 use manny_core::config::{self, Config, Global, GlobalImport};
 use manny_core::dashboard::{self, Promote};
@@ -382,10 +382,67 @@ async fn brainstorm_chat(
 async fn brainstorm_propose(
     llm_name: String,
     history: Vec<Msg>,
+    choice: Option<Choice>,
     project: State<'_, Project>,
 ) -> Result<Plan, String> {
     let root = project.root();
-    blocking(move || brainstorm::propose(&root, &llm(&llm_name)?, &history)).await
+    blocking(move || brainstorm::propose(&root, &llm(&llm_name)?, &history, choice.as_ref())).await
+}
+
+/// Two architecture options to choose from.
+#[tauri::command]
+async fn brainstorm_options(
+    llm_name: String,
+    history: Vec<Msg>,
+    project: State<'_, Project>,
+) -> Result<Vec<Choice>, String> {
+    let root = project.root();
+    blocking(move || brainstorm::options(&root, &llm(&llm_name)?, &history)).await
+}
+
+/// Whether the project has code, and its imported architecture (empty if none).
+#[tauri::command]
+async fn current_architecture(project: State<'_, Project>) -> Result<Value, String> {
+    let root = project.root();
+    blocking(move || {
+        Ok(serde_json::json!({
+            "has_code": brainstorm::has_code(&root),
+            "current": std::fs::read_to_string(root.join(brainstorm::CURRENT_FILE)).unwrap_or_default(),
+        }))
+    })
+    .await
+}
+
+/// Reads the existing code with the user's LLM and maps it as it is, with its issues.
+#[tauri::command]
+async fn review_architecture(
+    llm_name: String,
+    project: State<'_, Project>,
+) -> Result<Review, String> {
+    let root = project.root();
+    blocking(move || brainstorm::review(&root, &llm(&llm_name)?)).await
+}
+
+/// Saves the review the user accepted and draws the current system's diagrams.
+#[tauri::command]
+async fn save_architecture_review(
+    review: Review,
+    llm_name: String,
+    app: AppHandle,
+    project: State<'_, Project>,
+) -> Result<Value, String> {
+    let root = project.root();
+    let engine = engine(&app);
+    blocking(move || {
+        let wrote = brainstorm::save_review(&root, &review)?;
+        let draw_error = if review.plan.is_object() && review.architecture.is_object() {
+            draw_or_repair(&root, &engine, Some(&llm_name))?
+        } else {
+            None
+        };
+        Ok(serde_json::json!({ "wrote": wrote, "draw_error": draw_error }))
+    })
+    .await
 }
 
 /// Draws the blueprint. If floorplan rejects it and `llm_name` is given, the LLM gets one try to
@@ -677,6 +734,10 @@ fn main() {
             import_brief,
             brainstorm_chat,
             brainstorm_propose,
+            brainstorm_options,
+            current_architecture,
+            review_architecture,
+            save_architecture_review,
             brainstorm_apply,
             diagrams,
             draw_diagrams,

@@ -214,6 +214,30 @@ textarea.brief { min-height: 55vh; font: 13px/1.5 ui-monospace, SFMono-Regular, 
 .brainstorm .row textarea { min-width: 0; }
 .settings label.inline { flex-direction: row; align-items: center; gap: 6px; font-weight: 400; color: var(--muted); }
 .brainstorm label.inline select { min-width: 0; width: auto; }
+.llm-picker { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.llm-picker label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
+.llm-picker select, .llm-picker input { min-width: 0; width: auto; }
+
+/* Brainstorm: the imported architecture, its issues, and the two options. */
+.settings.brainstorm { max-width: 980px; }
+.brainstorm .proposal textarea { width: 100%; box-sizing: border-box; }
+.notice.warn { background: var(--warn-bg); color: var(--warn-text); margin: 0; }
+.notice.warn button { margin-top: 8px; display: block; }
+.current summary { cursor: pointer; font-weight: 600; }
+.current .md, .options .md { white-space: pre-wrap; line-height: 1.45; }
+.issues { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.issues li { padding: 8px 10px; border-radius: 6px; background: var(--chip); }
+.sev { display: inline-block; min-width: 4.5em; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.sev.high { color: var(--error-text); }
+.sev.medium { color: var(--warn-text); }
+.sev.low { color: var(--muted); }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 12px 0; }
+.option { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.option h3 { margin: 0; }
+.option ul { margin: 0; padding-left: 18px; }
+.option .mermaid { overflow: auto; }
+.option .mermaid svg { max-width: 100%; height: auto; }
+.option button { align-self: flex-start; margin-top: auto; }
 .proposal h3 { margin: 8px 0 4px; }
 .notice { white-space: pre-wrap; }
 .diagram iframe { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 8px; background: white; }

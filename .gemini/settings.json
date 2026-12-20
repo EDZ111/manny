@@ -1,0 +1,21 @@
+{
+  "context": {
+    "fileName": [
+      "AGENTS.md",
+      "GEMINI.md"
+    ]
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "hooks": [
+          {
+            "command": "manny hook --agent gemini",
+            "type": "command"
+          }
+        ],
+        "matcher": "write_file|replace|run_shell_command"
+      }
+    ]
+  }
+}

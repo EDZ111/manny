@@ -106,8 +106,26 @@ export interface Applied { wrote: string[]; draw_error: string | null }
 /** `map` is the drawn map's modification time (ms), or null if none is drawn. */
 export interface Diagrams { blueprint: boolean; map: number | null; database: string }
 export const brainstormChat = (llmName: string, history: Msg[]) => invoke<string>("brainstorm_chat", { llmName, history });
-export const brainstormPropose = (llmName: string, history: Msg[]) =>
-  invoke<Proposal>("brainstorm_propose", { llmName, history });
+export const brainstormPropose = (llmName: string, history: Msg[], choice: Choice | null) =>
+  invoke<Proposal>("brainstorm_propose", { llmName, history, choice });
+export interface Choice {
+  name: string;
+  summary: string;
+  components: string[];
+  pros: string[];
+  cons: string[];
+  effort: string;
+  fixes: string[];
+  diagram: string;
+  references: string[];
+}
+export const brainstormOptions = (llmName: string, history: Msg[]) => invoke<Choice[]>("brainstorm_options", { llmName, history });
+export interface Issue { severity: string; title: string; detail: string; files: string[] }
+export interface Review { summary: string; issues: Issue[]; plan: unknown; architecture: unknown; database: string }
+export const currentArchitecture = () => invoke<{ has_code: boolean; current: string }>("current_architecture");
+export const reviewArchitecture = (llmName: string) => invoke<Review>("review_architecture", { llmName });
+export const saveArchitectureReview = (review: Review, llmName: string) =>
+  invoke<Applied>("save_architecture_review", { review, llmName });
 export const brainstormApply = (plan: Proposal, llmName: string) => invoke<Applied>("brainstorm_apply", { plan, llmName });
 export const diagrams = () => invoke<Diagrams>("diagrams");
 /** Resolves to floorplan's report if it rejected the blueprint, else null. */

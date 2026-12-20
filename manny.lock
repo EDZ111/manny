@@ -1,0 +1,9 @@
+version = 1
+config_sha256 = "5e9f40945879038ea78ffd19d875312a63b5de0ce4c371717de0635ea2895bb4"
+
+[files]
+".claude/settings.json" = "c57194dedaec27c55b535f7bf380581af10217ccd2f8112f8d5e6833b87f953c"
+".codex/config.toml" = "1907709f4ad9c9ccfd2008d11e68ee00e0dfeca47738d72c9a9736b10fb9fed6"
+".gemini/settings.json" = "c30d1bd653d099a2a3cb31b79a4a0efa1cffcdffa0c2f219663e06e325cd39e9"
+"AGENTS.md" = "f020465856d5e224c751886acfd3eec96f87510243e2fe869f9fe38e1428e89c"
+"CLAUDE.md" = "992bd747e038b76502e74c736753b62d7bd5737b1f591c7232d5f8722655ecac"

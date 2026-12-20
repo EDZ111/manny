@@ -250,6 +250,19 @@ manny's LLM features run the `claude` and `gemini` CLIs with your own subscripti
 
 manny never sees or stores your credentials. The status refreshes when you come back to the window.
 
+## Existing projects and architecture options
+
+In **Brainstorm**, a project that already has code first gets **Import current architecture**. manny collects the
+file list and the files that describe the system (manifests, routes, schemas, CI, Docker and Terraform files; never
+`.env` or key files, and lines that look like secrets are blanked) and your LLM describes the system as it is and
+flags its issues. You review and save it as `docs/architecture/current.md`.
+
+Then describe what you want to build and click **Propose 2 architectures**: two different options, built on the
+knowledge base below, each with a diagram, pros, cons, effort and which imported issues it fixes. Choose one and it
+is drafted in full (ARCHITECTURE.md, rules, diagrams) for you to review.
+
+Every LLM picker takes an optional model (`opus`, `gemini-2.5-pro`, ...); on the CLI write it as `--llm claude:opus`.
+
 ## Architecture knowledge base
 
 `manny kb update` (or **Architectures → Download** in the app) downloads openly licensed reference architectures and patterns into `~/.manny/kb`:

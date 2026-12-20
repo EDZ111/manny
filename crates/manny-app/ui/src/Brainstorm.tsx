@@ -1,5 +1,19 @@
 import { useEffect, useState } from "react";
-import { brainstormApply, brainstormChat, brainstormPropose, type Msg, type Proposal } from "./api";
+import {
+  brainstormApply,
+  brainstormChat,
+  brainstormOptions,
+  brainstormPropose,
+  currentArchitecture,
+  openLink,
+  reviewArchitecture,
+  saveArchitectureReview,
+  type Choice,
+  type Msg,
+  type Proposal,
+  type Review,
+} from "./api";
+import { Mermaid } from "./Diagrams";
 import { Chat, LlmPicker, useLlm } from "./Chat";
 
 // shortcut: chats live in memory, per project, until the app quits; persist them if people want
@@ -16,17 +30,23 @@ const LISTS: [ListKey, string][] = [
   ["verify", "Verify commands"],
 ];
 
-/** Brainstorm with the user's LLM, then review and apply its proposal. */
+/** Import an existing project's architecture, brainstorm, pick one of two options, then review and apply it. */
 export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams: () => void }) {
   const [llms, llm, setLlm] = useLlm();
   const [history, setHistory] = useState<Msg[]>(chats.get(root) ?? []);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [options, setOptions] = useState<Choice[] | null>(null);
+  const [current, setCurrent] = useState<{ has_code: boolean; current: string } | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
   useEffect(() => {
     setHistory(chats.get(root) ?? []);
     setProposal(null);
+    setOptions(null);
+    setReview(null);
     setNotice(null);
+    currentArchitecture().then(setCurrent).catch(() => setCurrent(null));
   }, [root]);
   useEffect(() => {
     chats.set(root, history);
@@ -51,26 +71,70 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
       setHistory([...next, { role: "assistant", text: reply }]);
     });
   };
-  const propose = () =>
-    run(`${llm} is drafting the architecture, rules and diagrams… (this can take a few minutes)`, async () =>
-      setProposal(await brainstormPropose(llm, history)),
+  const importCurrent = () =>
+    run(`${llm} is reading the code and mapping the current architecture… (this can take a few minutes)`, async () =>
+      setReview(await reviewArchitecture(llm)),
     );
+  const saveReview = (r: Review) =>
+    run("Saving the current architecture and drawing it…", async () => {
+      const res = await saveArchitectureReview(r, llm);
+      setReview(null);
+      setCurrent(await currentArchitecture());
+      setNotice({
+        ok: !res.draw_error,
+        text: res.draw_error
+          ? `Wrote ${res.wrote.join(", ")}. The map could not be drawn:\n${res.draw_error}`
+          : `Wrote ${res.wrote.join(", ")}. Now describe what you want to build, then propose architectures.`,
+      });
+    });
+  const proposeOptions = () =>
+    run(`${llm} is drafting two architectures from the knowledge base… (this can take a few minutes)`, async () =>
+      setOptions(await brainstormOptions(llm, history)),
+    );
+  const choose = (c: Choice) =>
+    run(`${llm} is designing "${c.name}" in full: architecture, rules and diagrams… (this can take a few minutes)`, async () => {
+      setProposal(await brainstormPropose(llm, history, c));
+      setOptions(null);
+    });
+  const needsImport = !!current?.has_code && !current.current.trim();
 
   return (
     <section className="card settings brainstorm">
       <div className="row">
         <h2 className="grow">Brainstorm</h2>
         <LlmPicker llms={llms} llm={llm} onChange={setLlm} disabled={!!busy} />
-        <button type="button" onClick={propose} disabled={!!busy}>
-          Propose architecture
+        <button type="button" onClick={proposeOptions} disabled={!!busy || needsImport || !!review}>
+          Propose 2 architectures
         </button>
       </div>
       <p className="muted">
-        Your LLM sees docs/PROJECT.md and this chat, nothing else, and changes no files. When you're ready, Propose
-        architecture drafts ARCHITECTURE.md, rules and diagrams for you to review.
+        Your LLM sees docs/PROJECT.md, the imported architecture and this chat, and changes no files. Propose 2
+        architectures builds two options from the architecture knowledge base; pick one and it drafts
+        ARCHITECTURE.md, rules and diagrams for you to review.
       </p>
+      {needsImport && !review && (
+        <div className="notice warn">
+          This project already has code. Import its architecture first: manny collects the file list, manifests,
+          routes, schemas and CI files (never .env or key files) and your LLM describes the system as it is and flags
+          its issues.{" "}
+          <button type="button" onClick={importCurrent} disabled={!!busy}>
+            Import current architecture
+          </button>
+        </div>
+      )}
+      {current?.current.trim() && !review && (
+        <details className="current">
+          <summary>Current architecture (imported){issueCount(current.current)}</summary>
+          <div className="md">{current.current}</div>
+          <button type="button" onClick={importCurrent} disabled={!!busy}>
+            Import again
+          </button>
+        </details>
+      )}
       {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
-      {proposal ? (
+      {review ? (
+        <ReviewPanel review={review} busy={!!busy} onSave={saveReview} onCancel={() => setReview(null)} />
+      ) : proposal ? (
         <ProposalReview
           proposal={proposal}
           busy={!!busy}
@@ -89,11 +153,17 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
             })
           }
         />
+      ) : options ? (
+        <Options options={options} busy={!!busy} onChoose={choose} onBack={() => setOptions(null)} />
       ) : (
         <Chat
           history={history}
           busy={!!busy}
-          empty="Start with what you're unsure about: the stack, the data, who signs in, what to leave out."
+          empty={
+            current?.current.trim()
+              ? "Say what you want to build or change, and which issues matter most."
+              : "Start with what you're unsure about: the stack, the data, who signs in, what to leave out."
+          }
           onSend={send}
         />
       )}
@@ -101,6 +171,124 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
     </section>
   );
 }
+
+const issueCount = (md: string) => {
+  const n = md.split("\n").filter((l) => l.startsWith("- **[")).length;
+  return n ? ` · ${n} issue${n === 1 ? "" : "s"}` : "";
+};
+
+/** The imported architecture: what the LLM saw, before it is saved. */
+function ReviewPanel({ review, busy, onSave, onCancel }: { review: Review; busy: boolean; onSave: (r: Review) => void; onCancel: () => void }) {
+  const [summary, setSummary] = useState(review.summary);
+  const [dropped, setDropped] = useState(new Set<number>());
+  return (
+    <div className="proposal">
+      <h3>Current architecture</h3>
+      <textarea className="brief" value={summary} onChange={(e) => setSummary(e.target.value)} aria-label="Current architecture" />
+      <h3>Issues ({review.issues.length - dropped.size})</h3>
+      {review.issues.length === 0 && <p className="muted">No issues flagged.</p>}
+      <ul className="issues">
+        {review.issues.map((i, n) => (
+          <li key={n}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!dropped.has(n)}
+                onChange={(e) =>
+                  setDropped((s) => {
+                    const t = new Set(s);
+                    if (e.target.checked) t.delete(n);
+                    else t.add(n);
+                    return t;
+                  })
+                }
+              />
+              <span>
+                <span className={`sev ${i.severity}`}>{i.severity}</span> <strong>{i.title}</strong>: {i.detail}
+                {i.files.length > 0 && <span className="muted"> ({i.files.join(", ")})</span>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {review.database.trim() && (
+        <>
+          <h3>Data</h3>
+          <Mermaid text={review.database} />
+        </>
+      )}
+      <div className="row">
+        <button type="button" onClick={() => onSave({ ...review, summary, issues: review.issues.filter((_, n) => !dropped.has(n)) })} disabled={busy || !summary.trim()}>
+          Save current architecture
+        </button>
+        <button type="button" className="link" onClick={onCancel} disabled={busy}>
+          Discard
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The two options side by side. */
+function Options({ options, busy, onChoose, onBack }: { options: Choice[]; busy: boolean; onChoose: (c: Choice) => void; onBack: () => void }) {
+  return (
+    <>
+      <div className="options">
+        {options.map((o) => (
+          <article className="option" key={o.name}>
+            <h3>{o.name}</h3>
+            <p className="md">{o.summary}</p>
+            {o.diagram.trim() && <Mermaid text={o.diagram} />}
+            <List title="Parts" items={o.components} />
+            <List title="Pros" items={o.pros} />
+            <List title="Cons" items={o.cons} />
+            <List title="Fixes" items={o.fixes} />
+            {o.effort && (
+              <p>
+                <strong>Effort:</strong> {o.effort}
+              </p>
+            )}
+            {o.references.length > 0 && (
+              <p className="muted">
+                Based on:{" "}
+                {o.references.map((u, n) => (
+                  <span key={u}>
+                    {n > 0 && ", "}
+                    <button type="button" className="link" onClick={() => openLink(u).catch(() => {})}>
+                      {shortUrl(u)}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
+            <button type="button" onClick={() => onChoose(o)} disabled={busy}>
+              Choose {o.name}
+            </button>
+          </article>
+        ))}
+      </div>
+      <button type="button" className="link" onClick={onBack} disabled={busy}>
+        Back to the chat
+      </button>
+    </>
+  );
+}
+
+function List({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <strong>{title}</strong>
+      <ul>
+        {items.map((i) => (
+          <li key={i}>{i}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const shortUrl = (u: string) => u.replace(/^https:\/\/(www\.)?/, "").replace(/^github\.com\//, "").slice(0, 60);
 
 /** Every part of the proposal can be edited or left out before it is written. */
 function ProposalReview({

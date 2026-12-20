@@ -75,7 +75,7 @@ export function DiagramsView({ root }: { root: string }) {
   );
 }
 
-function Mermaid({ text }: { text: string }) {
+export function Mermaid({ text }: { text: string }) {
   const id = "mmd" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const [svg, setSvg] = useState("");
   const [error, setError] = useState<string | null>(null);
