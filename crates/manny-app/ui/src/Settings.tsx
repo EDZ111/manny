@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AccountsCard } from "./Accounts";
 import { getSettings, saveSettings, type ProjectEntry, type Settings, type SettingsInfo } from "./api";
 
 type Notice = { ok: boolean; text: string } | null;
@@ -50,6 +51,7 @@ export function SettingsView({ list, onRemove }: { list: ProjectEntry[]; onRemov
       </header>
       {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
       <main>
+        <AccountsCard />
         {form && info && (
           <form className="card settings" onSubmit={save}>
             <h2>LLM</h2>

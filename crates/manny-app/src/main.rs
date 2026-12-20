@@ -474,6 +474,51 @@ async fn apply_fixes(changes: Changes, project: State<'_, Project>) -> Result<()
     blocking(move || assistant::apply(&root, &changes)).await
 }
 
+/// Whether the claude and gemini CLIs are installed and signed in.
+#[tauri::command]
+async fn accounts() -> Result<Vec<manny_core::accounts::Account>, String> {
+    blocking(|| {
+        Ok(manny_core::accounts::NAMES
+            .iter()
+            .map(|n| manny_core::accounts::status(n))
+            .collect())
+    })
+    .await
+}
+
+/// Opens a terminal running the CLI's own sign-in. manny never sees the credentials.
+#[tauri::command]
+async fn login(name: String) -> Result<(), String> {
+    let cmd = manny_core::accounts::login_command(&name).ok_or("unknown CLI")?;
+    open_terminal(&name, cmd).map_err(err)
+}
+
+/// macOS: a .command file opens in Terminal without needing automation permission.
+// shortcut: Linux needs x-terminal-emulator (Debian/Ubuntu); elsewhere the error says what to run.
+fn open_terminal(name: &str, cmd: &str) -> anyhow::Result<()> {
+    use anyhow::Context;
+    if cfg!(target_os = "macos") {
+        let file = std::env::temp_dir().join(format!("manny-login-{name}.command"));
+        std::fs::write(&file, format!("#!/bin/sh\ncd ~\n{cmd}\n"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700))?;
+        }
+        std::process::Command::new("open").arg(&file).status()?;
+    } else if cfg!(windows) {
+        std::process::Command::new("cmd")
+            .args(["/c", "start", "manny login", "cmd", "/k", cmd])
+            .status()?;
+    } else {
+        std::process::Command::new("x-terminal-emulator")
+            .args(["-e", "sh", "-c", cmd])
+            .spawn()
+            .with_context(|| format!("no terminal found; run `{cmd}` in one yourself"))?;
+    }
+    Ok(())
+}
+
 /// What the Diagrams tab shows.
 #[tauri::command]
 async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
@@ -590,6 +635,8 @@ fn main() {
             diagrams,
             draw_diagrams,
             ask_manny,
+            accounts,
+            login,
             suggest_fixes,
             apply_fixes
         ])

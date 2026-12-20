@@ -182,6 +182,13 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       return { blueprint: true, map: null, database: mockDb };
     case "draw_diagrams":
       return "Browser preview: the desktop app runs floorplan here.";
+    case "accounts":
+      return [
+        { name: "claude", installed: true, signed_in: true, detail: "Signed in as you@example.com (max plan)." },
+        { name: "gemini", installed: true, signed_in: false, detail: "Not signed in." },
+      ];
+    case "login":
+      return null;
     case "ask_manny":
       return "Browser preview reply. In the desktop app your LLM answers from this project's rules and events. Claude was blocked twice editing .env today.";
     case "suggest_fixes":

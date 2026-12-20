@@ -1,5 +1,6 @@
 //! manny-core: config, generated agent files, lockfile, checks and the policy engine.
 
+pub mod accounts;
 pub mod assistant;
 pub mod brainstorm;
 pub mod check;

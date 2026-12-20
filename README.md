@@ -240,3 +240,12 @@ While the desktop app runs (in the tray when its window is closed), it checks ev
 The **Ask manny** tab is a chat with your LLM (picked like in Brainstorm). manny gives it the project's manny.toml, failed setup and health checks, and the latest agent activity, so you can ask what agents have been doing or why something was blocked.
 
 **Suggest rule fixes** asks the LLM for changes to manny.toml: rules to add, reword or drop, paths to protect, commands to block or verify. Each one is shown as a `+` or `−` line you can untick. Nothing changes until you press Apply. manny then edits only those list entries, keeping your comments, and syncs every agent's files. If the result doesn't load, manny.toml is left as it was. Rules that come from global.toml can't be removed from a project.
+
+## Signing in to Claude and Gemini
+
+manny's LLM features run the `claude` and `gemini` CLIs with your own subscription. **Settings → Accounts** shows whether each one is installed and signed in, and its button starts the CLI's own sign-in in a terminal:
+
+- **Claude** runs `claude auth login`, which opens your browser. The status comes from `claude auth status`.
+- **Gemini** starts `gemini`: choose "Sign in with Google", finish in the browser, then type `/quit`. manny only checks that the cached login file exists; it never reads it.
+
+manny never sees or stores your credentials. The status refreshes when you come back to the window.
