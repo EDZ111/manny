@@ -18,6 +18,17 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum KbCmd {
+    /// Download the sources (built-in plus ~/.manny/kb-sources.toml) into ~/.manny/kb.
+    Update,
+    /// Search the knowledge base.
+    Search {
+        #[arg(required = true)]
+        query: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
 enum Cmd {
     /// Create manny.toml from a template and generate aligned agent files.
     Init {
@@ -57,6 +68,11 @@ enum Cmd {
         deep: bool,
         #[command(flatten)]
         llm: LlmArg,
+    },
+    /// The architecture knowledge base that brainstorm proposals draw on.
+    Kb {
+        #[command(subcommand)]
+        cmd: KbCmd,
     },
     /// Download the latest best-practice packs into ~/.manny/packs.
     Update {
@@ -186,6 +202,29 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         f.severity, f.kind, f.message, f.rule
                     );
                 }
+            }
+        }
+        Cmd::Kb { cmd: KbCmd::Update } => {
+            println!("Downloading the knowledge base sources...");
+            for s in manny_core::kb::update()?.sources {
+                match s.error.as_str() {
+                    "" => println!("  {:<32} {:>5} sections  ({})", s.id, s.chunks, s.license),
+                    e => println!("  {:<32} kept {} old sections: {e}", s.id, s.chunks),
+                }
+            }
+        }
+        Cmd::Kb {
+            cmd: KbCmd::Search { query },
+        } => {
+            let index = manny_core::kb::load();
+            if index.chunks.is_empty() {
+                anyhow::bail!("the knowledge base is empty: run `manny kb update`");
+            }
+            for h in manny_core::kb::search(&index, &query.join(" "), 10) {
+                println!(
+                    "{}\n  {} · {} · {}\n",
+                    h.title, h.source_title, h.license, h.url
+                );
             }
         }
         Cmd::Update { url } => {

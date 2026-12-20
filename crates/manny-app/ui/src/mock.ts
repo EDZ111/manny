@@ -182,6 +182,23 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       return { blueprint: true, map: null, database: mockDb };
     case "draw_diagrams":
       return "Browser preview: the desktop app runs floorplan here.";
+    case "kb_info":
+    case "kb_update":
+      return {
+        updated: now(),
+        chunks: 2447,
+        sources: [
+          { id: "system-design-primer", title: "The System Design Primer", license: "CC-BY-4.0", home: "https://github.com/donnemartin/system-design-primer", chunks: 268, error: "" },
+          { id: "serverless-patterns", title: "AWS Serverless Patterns", license: "MIT-0", home: "https://github.com/aws-samples/serverless-patterns", chunks: 1108, error: "" },
+        ],
+      };
+    case "kb_search":
+      return [
+        { source: "serverless-patterns", source_title: "AWS Serverless Patterns", license: "MIT-0", title: "Amazon API Gateway to Amazon SQS FIFO Queue to AWS Lambda to Amazon SNS", url: "https://github.com/aws-samples/serverless-patterns", text: "Creates an HTTP API that sends orders to an SQS FIFO queue; a Lambda function processes them in order and publishes results to SNS.", score: 9.1 },
+        { source: "system-design-primer", source_title: "The System Design Primer", license: "CC-BY-4.0", title: "pastebin › Use case: User enters a block of text and gets a randomly generated link", url: "https://github.com/donnemartin/system-design-primer", text: "We could use a relational database as a large hash table, mapping the generated url to a file server and path containing the paste file.", score: 7.4 },
+      ];
+    case "open_link":
+      return null;
     case "accounts":
       return [
         { name: "claude", installed: true, signed_in: true, detail: "Signed in as you@example.com (max plan)." },

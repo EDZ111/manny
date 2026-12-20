@@ -249,3 +249,17 @@ manny's LLM features run the `claude` and `gemini` CLIs with your own subscripti
 - **Gemini** starts `gemini`: choose "Sign in with Google", finish in the browser, then type `/quit`. manny only checks that the cached login file exists; it never reads it.
 
 manny never sees or stores your credentials. The status refreshes when you come back to the window.
+
+## Architecture knowledge base
+
+`manny kb update` (or **Architectures → Download** in the app) downloads openly licensed reference architectures and patterns into `~/.manny/kb`:
+
+| Source | License |
+|---|---|
+| [The System Design Primer](https://github.com/donnemartin/system-design-primer) | CC BY 4.0 |
+| [Cloud Design Patterns](https://github.com/mspnp/cloud-design-patterns) | MIT |
+| [AWS Serverless Patterns](https://github.com/aws-samples/serverless-patterns) | MIT-0 |
+| [Awesome Software Architecture](https://github.com/mehdihadeli/awesome-software-architecture) | CC0 |
+| [Google Cloud Foundation Fabric, FAST stages](https://github.com/GoogleCloudPlatform/cloud-foundation-fabric) | Apache-2.0 |
+
+Search runs on your machine (`manny kb search <words>`; no embeddings or external service). Brainstorm's **Propose architecture** adds the best matches to its prompt, and the LLM lists the ones it used under "References" in ARCHITECTURE.md. Add your own sources (a GitHub repo with globs, or any web page) in `~/.manny/kb-sources.toml`; see `assets/kb-sources.toml` for the format. Only licenses that allow reuse are accepted, since what the knowledge base returns ends up in your project's docs.

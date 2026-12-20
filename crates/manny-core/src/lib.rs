@@ -8,6 +8,7 @@ pub mod config;
 pub mod dashboard;
 pub mod events;
 pub mod health;
+pub mod kb;
 pub mod library;
 pub mod llm;
 pub mod policy;

@@ -17,13 +17,14 @@ import { AskView } from "./Ask";
 import { BrainstormView } from "./Brainstorm";
 import { BriefView } from "./Brief";
 import { DiagramsView } from "./Diagrams";
+import { ArchitecturesView } from "./Architectures";
 import { LibraryView } from "./Library";
 import { NewProjectView } from "./NewProject";
 import { SettingsView } from "./Settings";
 
 type Tab = "ask" | "brief" | "brainstorm" | "diagrams" | "health" | "map" | "timeline";
 /** What the main area shows: the selected project, or one of the sidebar pages. */
-type View = "project" | "new" | "library" | "settings";
+type View = "project" | "new" | "library" | "architectures" | "settings";
 type Notice = { ok: boolean; text: string } | null;
 type Promote = (kind: PromoteKind, value: string) => void;
 
@@ -143,6 +144,8 @@ export function App() {
         <div className="content">
           {view === "settings" ? (
             <SettingsView list={list} onRemove={onRemove} />
+          ) : view === "architectures" ? (
+            <ArchitecturesView />
           ) : view === "library" ? (
             <LibraryView onNewProject={openNew} />
           ) : (
@@ -257,6 +260,7 @@ function Explorer({
         Open existing…
       </button>
       {page("library", <><span aria-hidden="true">📚</span> Library</>, "settings-link")}
+      {page("architectures", <><span aria-hidden="true">🏛</span> Architectures</>)}
       {page("settings", <><span aria-hidden="true">⚙</span> Settings</>)}
     </aside>
   );

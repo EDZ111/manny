@@ -474,6 +474,61 @@ async fn apply_fixes(changes: Changes, project: State<'_, Project>) -> Result<()
     blocking(move || assistant::apply(&root, &changes)).await
 }
 
+fn kb_info_of(i: manny_core::kb::Index) -> Value {
+    serde_json::json!({ "updated": i.updated, "chunks": i.chunks.len(), "sources": i.sources })
+}
+
+/// The architecture knowledge base: when it was updated and what it holds.
+#[tauri::command]
+async fn kb_info() -> Result<Value, String> {
+    blocking(|| Ok(kb_info_of(manny_core::kb::load()))).await
+}
+
+/// Downloads the knowledge base sources again (about a minute).
+#[tauri::command]
+async fn kb_update() -> Result<Value, String> {
+    blocking(|| manny_core::kb::update().map(kb_info_of)).await
+}
+
+#[tauri::command]
+async fn kb_search(query: String) -> Result<Vec<manny_core::kb::Hit>, String> {
+    blocking(move || {
+        let mut hits = manny_core::kb::search(&manny_core::kb::load(), &query, 20);
+        for h in &mut hits {
+            h.text = h.text.chars().take(600).collect();
+        }
+        Ok(hits)
+    })
+    .await
+}
+
+/// Opens a knowledge-base link in the browser. Only URLs from the index are accepted, so the
+/// page can't make manny open arbitrary programs or files.
+#[tauri::command]
+async fn open_link(url: String) -> Result<(), String> {
+    blocking(move || {
+        let i = manny_core::kb::load();
+        let known =
+            i.chunks.iter().any(|c| c.url == url) || i.sources.iter().any(|s| s.home == url);
+        if !known || !url.starts_with("https://") {
+            anyhow::bail!("not a knowledge base link");
+        }
+        let mut cmd = if cfg!(target_os = "macos") {
+            std::process::Command::new("open")
+        } else if cfg!(windows) {
+            let mut c = std::process::Command::new("explorer");
+            c.arg(&url);
+            c.spawn()?;
+            return Ok(());
+        } else {
+            std::process::Command::new("xdg-open")
+        };
+        cmd.arg(&url).spawn()?;
+        Ok(())
+    })
+    .await
+}
+
 /// Whether the claude and gemini CLIs are installed and signed in.
 #[tauri::command]
 async fn accounts() -> Result<Vec<manny_core::accounts::Account>, String> {
@@ -636,6 +691,10 @@ fn main() {
             draw_diagrams,
             ask_manny,
             accounts,
+            kb_info,
+            kb_update,
+            kb_search,
+            open_link,
             login,
             suggest_fixes,
             apply_fixes
