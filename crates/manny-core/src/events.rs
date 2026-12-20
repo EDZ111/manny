@@ -27,3 +27,23 @@ pub fn log(mut event: Value) {
         f.write_all(format!("{event}\n").as_bytes())
     });
 }
+
+/// The newest `limit` events for one project, newest first. Unreadable lines are skipped.
+// shortcut: reads the whole log each time; rotate or index it once logs reach many MB.
+pub fn read(project: &std::path::Path, limit: usize) -> Vec<Value> {
+    let Some(text) =
+        manny_home().and_then(|d| std::fs::read_to_string(d.join("events.jsonl")).ok())
+    else {
+        return vec![];
+    };
+    let project = project
+        .canonicalize()
+        .unwrap_or_else(|_| project.to_path_buf());
+    let project = Value::from(project.to_string_lossy().into_owned());
+    text.lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|e| e["project"] == project)
+        .take(limit)
+        .collect()
+}

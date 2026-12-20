@@ -80,3 +80,33 @@ pub fn find_root(start: &Path) -> Option<std::path::PathBuf> {
         .find(|d| d.join(FILE).is_file())
         .map(Path::to_path_buf)
 }
+
+/// Adds values to lists in manny.toml, e.g. `("paths", "protected", &[".env"])`. Skips values
+/// already present and keeps comments and formatting. Restores the file if the result won't load.
+pub fn add_to_lists(root: &Path, additions: &[(&str, &str, &[String])]) -> Result<()> {
+    let path = root.join(FILE);
+    let before = std::fs::read_to_string(&path)
+        .with_context(|| format!("cannot read {}", path.display()))?;
+    let mut doc: toml_edit::DocumentMut = before.parse().context("invalid manny.toml")?;
+    for (table, key, values) in additions {
+        let item = &mut doc[table][key];
+        if item.is_none() {
+            *item = toml_edit::value(toml_edit::Array::new());
+        }
+        let arr = item
+            .as_array_mut()
+            .with_context(|| format!("[{table}] {key} in manny.toml is not a list"))?;
+        for v in values.iter() {
+            if !arr.iter().any(|x| x.as_str() == Some(v.as_str())) {
+                arr.push(v.as_str());
+            }
+        }
+    }
+    std::fs::write(&path, doc.to_string())?;
+    // Policy::new compiles the globs, so a bad pattern is caught here too.
+    if let Err(e) = load(root).and_then(|(cfg, _)| crate::policy::Policy::new(&cfg).map(|_| ())) {
+        std::fs::write(&path, before)?;
+        return Err(e.context("manny.toml was left unchanged"));
+    }
+    Ok(())
+}

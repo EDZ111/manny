@@ -86,9 +86,6 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<Vec<String>> {
     if !cfg_path.exists() {
         std::fs::write(&cfg_path, crate::sync::template(root, "default")?)?;
     }
-    let mut doc: toml_edit::DocumentMut = std::fs::read_to_string(&cfg_path)?
-        .parse()
-        .context("invalid manny.toml")?;
     let advisory: Vec<String> = std::iter::once(format!(
         "Read {ARCHITECTURE_FILE} before changing structure, data models or security boundaries."
     ))
@@ -104,23 +101,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<Vec<String>> {
         ("commands", "blocked", &plan.blocked),
         ("commands", "verify", &plan.verify),
     ];
-    for (table, key, values) in additions {
-        let item = &mut doc[table][key];
-        if item.is_none() {
-            *item = toml_edit::value(toml_edit::Array::new());
-        }
-        let arr = item
-            .as_array_mut()
-            .with_context(|| format!("[{table}] {key} in manny.toml is not a list"))?;
-        for v in values {
-            if !arr.iter().any(|x| x.as_str() == Some(v.as_str())) {
-                arr.push(v.as_str());
-            }
-        }
-    }
-    std::fs::write(&cfg_path, doc.to_string())?;
-    // Fail now, not at the next sync, if the merge produced something manny can't load.
-    config::load(root)?;
+    config::add_to_lists(root, &additions)?;
     std::fs::write(root.join(ARCHITECTURE_FILE), &plan.architecture_md)?;
     Ok(vec![
         config::FILE.to_string(),
