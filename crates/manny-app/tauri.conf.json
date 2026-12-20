@@ -16,7 +16,9 @@
         "label": "main",
         "title": "manny",
         "width": 1120,
-        "height": 800
+        "height": 800,
+        "minWidth": 820,
+        "minHeight": 560
       }
     ],
     "security": {

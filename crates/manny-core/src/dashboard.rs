@@ -229,8 +229,8 @@ pub fn html(root: &Path, s: &Snapshot) -> String {
     let li = |o: &mut String, level: Level, body: String| {
         let _ = write!(
             o,
-            r#"<li class="{}"><span class="dot"></span><div>{body}</div></li>"#,
-            level_class(level)
+            r#"<li class="{c}"><span class="dot"></span><span class="sr-only">{c}:</span><div>{body}</div></li>"#,
+            c = level_class(level)
         );
     };
     let _ = write!(

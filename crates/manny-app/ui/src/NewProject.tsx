@@ -56,7 +56,7 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
           <p className="path">From a template, plus your global rules, MCP servers and plugins</p>
         </div>
       </header>
-      {error && <div className="notice error">{error}</div>}
+      {error && <div className="notice error" role="alert">{error}</div>}
       <main>
         <form className="card settings" onSubmit={create}>
           <label>

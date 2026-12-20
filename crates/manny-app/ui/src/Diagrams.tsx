@@ -33,7 +33,7 @@ export function DiagramsView({ root }: { root: string }) {
     }
   };
 
-  if (!d) return error ? <div className="notice error">{error}</div> : null;
+  if (!d) return error ? <div className="notice error" role="alert">{error}</div> : null;
   if (!d.blueprint && !d.database)
     return (
       <section className="card">
@@ -43,7 +43,7 @@ export function DiagramsView({ root }: { root: string }) {
     );
   return (
     <>
-      {error && <div className="notice error">{error}</div>}
+      {error && <div className="notice error" role="alert">{error}</div>}
       {d.blueprint && (
         <section className="card diagram">
           <div className="row">
@@ -84,7 +84,8 @@ function Mermaid({ text }: { text: string }) {
     import("mermaid")
       .then(async ({ default: mermaid }) => {
         // strict: no scripts or clicks from the diagram text, which an LLM wrote.
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" });
+        // shortcut: theme is read at render, so a system theme switch shows after the tab is reopened; add a matchMedia listener if that matters.
+        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "neutral" });
         const { svg } = await mermaid.render(id, text);
         if (live) {
           setSvg(svg);
@@ -96,6 +97,6 @@ function Mermaid({ text }: { text: string }) {
       live = false;
     };
   }, [id, text]);
-  if (error) return <pre className="notice error">{error}</pre>;
+  if (error) return <pre className="notice error" role="alert">{error}</pre>;
   return <div className="mermaid" dangerouslySetInnerHTML={{ __html: svg }} />;
 }

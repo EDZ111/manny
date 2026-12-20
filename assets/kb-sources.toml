@@ -1,0 +1,46 @@
+# Sources of manny's architecture knowledge base (`manny kb update`).
+# Only openly licensed content: what the knowledge base returns ends up in your project's docs,
+# so licenses that forbid derivatives or commercial use are refused.
+# Add your own in ~/.manny/kb-sources.toml with the same fields:
+#   a GitHub repo:   repo = "owner/name", branch, include = [globs]
+#   any web page:    url = "https://..." (Markdown, text or HTML)
+
+[[source]]
+id = "system-design-primer"
+title = "The System Design Primer"
+repo = "donnemartin/system-design-primer"
+branch = "master"
+license = "CC-BY-4.0"
+include = ["README.md", "solutions/system_design/*/README.md"]
+
+[[source]]
+id = "cloud-design-patterns"
+title = "Cloud Design Patterns (Microsoft patterns & practices)"
+repo = "mspnp/cloud-design-patterns"
+branch = "main"
+license = "MIT"
+include = ["*/README.md"]
+
+[[source]]
+id = "serverless-patterns"
+title = "AWS Serverless Patterns"
+repo = "aws-samples/serverless-patterns"
+branch = "main"
+license = "MIT-0"
+include = ["**/example-pattern.json"]
+
+[[source]]
+id = "awesome-software-architecture"
+title = "Awesome Software Architecture"
+repo = "mehdihadeli/awesome-software-architecture"
+branch = "main"
+license = "CC0-1.0"
+include = ["docs/**/*.md"]
+
+[[source]]
+id = "gcp-fabric-fast"
+title = "Google Cloud Foundation Fabric: FAST landing zone stages"
+repo = "GoogleCloudPlatform/cloud-foundation-fabric"
+branch = "master"
+license = "Apache-2.0"
+include = ["fast/stages/**/README.md"]

@@ -203,6 +203,9 @@ pub fn chat(root: &Path, llm: &Llm, history: &[Msg]) -> Result<String> {
 
 /// Turns the brief and the chat into a proposal, diagrams included.
 pub fn propose(root: &Path, llm: &Llm, history: &[Msg]) -> Result<Plan> {
+    let ctx = context(root, history);
+    // The search query is the brief plus the chat; long queries just add weak terms to BM25.
+    let refs = crate::kb::references(&ctx.chars().take(4000).collect::<String>(), 6);
     let prompt = format!(
         "You are a software architect. Turn the project brief and brainstorm below into decisions. \
          Decisions made in the brainstorm win over the brief. Where something is open, pick a sensible default \
@@ -212,8 +215,8 @@ pub fn propose(root: &Path, llm: &Llm, history: &[Msg]) -> Result<Plan> {
          \x20 \"architecture\": {{ the matching floorplan architecture.json (reference below) }},\n\
          \x20 \"database\": \"a Mermaid erDiagram of the saved data, starting with 'erDiagram'; empty if nothing is saved\"\n}}\n\
          Use plain language, no CRITICAL/MUST emphasis.\n\n\
-         # floorplan blueprint reference\n\n{BLUEPRINT_DOC}\n\n# floorplan architecture.json reference\n\n{SCHEMA_DOC}",
-        context(root, history)
+         {refs}\n\n# floorplan blueprint reference\n\n{BLUEPRINT_DOC}\n\n# floorplan architecture.json reference\n\n{SCHEMA_DOC}",
+        ctx
     );
     llm.ask_json(&prompt)
 }

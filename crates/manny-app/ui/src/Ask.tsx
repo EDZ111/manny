@@ -62,7 +62,7 @@ export function AskView({ root, onApplied }: { root: string; onApplied: () => vo
         manny gives your LLM this project's rules, setup and health checks, and what agents did lately. Rule fixes are
         only suggestions: you pick which to apply.
       </p>
-      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
       {fixes ? (
         <FixReview
           fixes={fixes}
@@ -85,7 +85,7 @@ export function AskView({ root, onApplied }: { root: string; onApplied: () => vo
           onSend={send}
         />
       )}
-      {busy && <p className="muted">{busy}</p>}
+      {busy && <p className="muted" role="status">{busy}</p>}
     </section>
   );
 }

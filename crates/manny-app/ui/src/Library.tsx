@@ -68,7 +68,7 @@ export function LibraryView({ onNewProject }: { onNewProject: (template: string)
           <p className="path">Global rules for every project, and templates for new ones</p>
         </div>
       </header>
-      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
       <main className="library">
         <nav className="library-list" aria-label="Library">
           <button className={`project ${selected === "global" ? "active" : ""}`} onClick={() => setSelected("global")}>

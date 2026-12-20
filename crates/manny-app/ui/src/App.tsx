@@ -17,13 +17,14 @@ import { AskView } from "./Ask";
 import { BrainstormView } from "./Brainstorm";
 import { BriefView } from "./Brief";
 import { DiagramsView } from "./Diagrams";
+import { ArchitecturesView } from "./Architectures";
 import { LibraryView } from "./Library";
 import { NewProjectView } from "./NewProject";
 import { SettingsView } from "./Settings";
 
 type Tab = "ask" | "brief" | "brainstorm" | "diagrams" | "health" | "map" | "timeline";
 /** What the main area shows: the selected project, or one of the sidebar pages. */
-type View = "project" | "new" | "library" | "settings";
+type View = "project" | "new" | "library" | "architectures" | "settings";
 type Notice = { ok: boolean; text: string } | null;
 type Promote = (kind: PromoteKind, value: string) => void;
 
@@ -143,6 +144,8 @@ export function App() {
         <div className="content">
           {view === "settings" ? (
             <SettingsView list={list} onRemove={onRemove} />
+          ) : view === "architectures" ? (
+            <ArchitecturesView />
           ) : view === "library" ? (
             <LibraryView onNewProject={openNew} />
           ) : (
@@ -157,29 +160,29 @@ export function App() {
             <h1>{snap?.name ?? "manny"}</h1>
             <p className="path">{snap?.root}</p>
           </div>
+          <nav aria-label="Project views">
+            {(
+              [
+                ["brief", "Brief"],
+                ["brainstorm", "Brainstorm"],
+                ["diagrams", "Diagrams"],
+                ["health", "Health & Readiness"],
+                ["map", "Rule & Config Map"],
+                ["timeline", "Violation Timeline"],
+                ["ask", "Ask manny"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} className={`tab ${tab === id ? "active" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </nav>
           <span className={`badge ${level}`}>{error ? "Out of alignment" : (snap?.status_text ?? "Loading")}</span>
         </header>
-        <nav>
-          {(
-            [
-              ["brief", "Brief"],
-              ["brainstorm", "Brainstorm"],
-              ["diagrams", "Diagrams"],
-              ["health", "Health & Readiness"],
-              ["map", "Rule & Config Map"],
-              ["timeline", "Violation Timeline"],
-              ["ask", "Ask manny"],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </nav>
-        {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+        {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
         <main>
           {error ? (
-            <div className="card error">
+            <div className="card error" role="alert">
               <h2>Cannot read this project</h2>
               <p>{error}</p>
               <p>Run `manny init` in the project, or open manny-app with a project path.</p>
@@ -244,7 +247,7 @@ function Explorer({
               aria-current={p.current && !settingsOpen ? "page" : undefined}
               onClick={() => onSelect(p.path)}
             >
-              <span className={`dot ${p.status}`} aria-label={p.status} />
+              <span className={`dot ${p.status}`} role="img" aria-label={p.status} />
               <span className="project-name">{p.name}</span>
             </button>
           </li>
@@ -257,6 +260,7 @@ function Explorer({
         Open existing…
       </button>
       {page("library", <><span aria-hidden="true">📚</span> Library</>, "settings-link")}
+      {page("architectures", <><span aria-hidden="true">🏛</span> Architectures</>)}
       {page("settings", <><span aria-hidden="true">⚙</span> Settings</>)}
     </aside>
   );
@@ -277,6 +281,7 @@ function HealthView({ snap }: { snap: Snapshot }) {
               {p.results.map((r) => (
                 <li className={r.level} key={r.id}>
                   <span className="dot" />
+                  <span className="sr-only">{r.level}:</span>
                   <div>
                     <div className="check-id">{r.id}</div>
                     <div className="check-msg">{r.message}</div>
@@ -295,6 +300,7 @@ function HealthView({ snap }: { snap: Snapshot }) {
           {snap.setup.map((f, i) => (
             <li className={f.level} key={i}>
               <span className="dot" />
+              <span className="sr-only">{f.level}:</span>
               <div className="check-msg">{f.message}</div>
             </li>
           ))}

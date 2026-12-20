@@ -121,3 +121,17 @@ export interface Changes { summary: string; add: RuleLists; remove: RuleLists }
 export const askManny = (llmName: string, history: Msg[]) => invoke<string>("ask_manny", { llmName, history });
 export const suggestFixes = (llmName: string, history: Msg[]) => invoke<Changes>("suggest_fixes", { llmName, history });
 export const applyFixes = (changes: Changes) => invoke<void>("apply_fixes", { changes });
+
+// Sign-in state of the LLM CLIs; signing in runs the CLI's own flow in a terminal.
+export interface Account { name: string; installed: boolean; signed_in: boolean; detail: string }
+export const accounts = () => invoke<Account[]>("accounts");
+export const login = (name: string) => invoke<void>("login", { name });
+
+// Architecture knowledge base (openly licensed sources, searched locally).
+export interface KbSource { id: string; title: string; license: string; home: string; chunks: number; error: string }
+export interface KbInfo { updated: number; chunks: number; sources: KbSource[] }
+export interface KbHit { source: string; source_title: string; license: string; title: string; url: string; text: string; score: number }
+export const kbInfo = () => invoke<KbInfo>("kb_info");
+export const kbUpdate = () => invoke<KbInfo>("kb_update");
+export const kbSearch = (query: string) => invoke<KbHit[]>("kb_search", { query });
+export const openLink = (url: string) => invoke<void>("open_link", { url });
