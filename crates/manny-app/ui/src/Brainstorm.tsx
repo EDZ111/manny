@@ -31,44 +31,65 @@ const LISTS: [ListKey, string][] = [
 ];
 
 /** Import an existing project's architecture, brainstorm, pick one of two options, then review and apply it. */
+// Each project's brainstorm lives outside the view, so a running job and its result survive
+// switching tabs: the job writes here and whichever view is open for that project shows it.
+type Saved = {
+  history: Msg[];
+  busy: string | null;
+  notice: Notice;
+  proposal: Proposal | null;
+  options: Choice[] | null;
+  review: Review | null;
+  current: { has_code: boolean; current: string } | null;
+};
+const saved = new Map<string, Saved>();
+const listeners = new Map<string, Set<(s: Saved) => void>>();
+const get = (root: string): Saved =>
+  saved.get(root) ?? { history: chats.get(root) ?? [], busy: null, notice: null, proposal: null, options: null, review: null, current: null };
+const put = (root: string, patch: Partial<Saved>) => {
+  const s = { ...get(root), ...patch };
+  saved.set(root, s);
+  chats.set(root, s.history);
+  listeners.get(root)?.forEach((f) => f(s));
+};
+
 export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams: () => void }) {
   const [llms, llm, setLlm] = useLlm();
-  const [history, setHistory] = useState<Msg[]>(chats.get(root) ?? []);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice>(null);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [options, setOptions] = useState<Choice[] | null>(null);
-  const [current, setCurrent] = useState<{ has_code: boolean; current: string } | null>(null);
-  const [review, setReview] = useState<Review | null>(null);
+  const [st, setSt] = useState<Saved>(() => get(root));
   useEffect(() => {
-    setHistory(chats.get(root) ?? []);
-    setProposal(null);
-    setOptions(null);
-    setReview(null);
-    setNotice(null);
-    currentArchitecture().then(setCurrent).catch(() => setCurrent(null));
+    const set = listeners.get(root) ?? new Set();
+    listeners.set(root, set);
+    set.add(setSt);
+    setSt(get(root));
+    currentArchitecture()
+      .then((current) => put(root, { current }))
+      .catch(() => {});
+    return () => {
+      set.delete(setSt);
+    };
   }, [root]);
-  useEffect(() => {
-    chats.set(root, history);
-  }, [root, history]);
+  const { history, busy, notice, proposal, options, review, current } = st;
+  const setProposal = (proposal: Proposal | null) => put(root, { proposal });
+  const setOptions = (options: Choice[] | null) => put(root, { options });
+  const setReview = (review: Review | null) => put(root, { review });
+  const setNotice = (notice: Notice) => put(root, { notice });
 
   const run = async (label: string, f: () => Promise<void>) => {
-    setBusy(label);
-    setNotice(null);
+    put(root, { busy: label, notice: null });
     try {
       await f();
     } catch (e) {
       setNotice({ ok: false, text: String(e) });
     } finally {
-      setBusy(null);
+      put(root, { busy: null });
     }
   };
   const send = (text: string) => {
     const next: Msg[] = [...history, { role: "user", text }];
-    setHistory(next);
+    put(root, { history: next });
     run(`${llm} is thinking…`, async () => {
       const reply = await brainstormChat(llm, next);
-      setHistory([...next, { role: "assistant", text: reply }]);
+      put(root, { history: [...next, { role: "assistant", text: reply }] });
     });
   };
   const importCurrent = () =>
@@ -78,8 +99,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
   const saveReview = (r: Review) =>
     run("Saving the current architecture and drawing it…", async () => {
       const res = await saveArchitectureReview(r, llm);
-      setReview(null);
-      setCurrent(await currentArchitecture());
+      put(root, { review: null, current: await currentArchitecture() });
       setNotice({
         ok: !res.draw_error,
         text: res.draw_error
@@ -93,8 +113,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
     );
   const choose = (c: Choice) =>
     run(`${llm} is designing "${c.name}" in full: architecture, rules and diagrams… (this can take a few minutes)`, async () => {
-      setProposal(await brainstormPropose(llm, history, c));
-      setOptions(null);
+      put(root, { proposal: await brainstormPropose(llm, history, c), options: null });
     });
   const needsImport = !!current?.has_code && !current.current.trim();
 
