@@ -316,11 +316,15 @@ async fn save_brief(text: String, project: State<'_, Project>) -> Result<String,
 
 /// Picks a Markdown or text file and returns its text for the brief editor (not saved yet).
 #[tauri::command]
-async fn import_brief(app: AppHandle) -> Result<Option<String>, String> {
+async fn import_brief(
+    app: AppHandle,
+    project: State<'_, Project>,
+) -> Result<Option<String>, String> {
     let Some(picked) = app
         .dialog()
         .file()
         .set_title("Import a project brief")
+        .set_directory(project.root())
         .add_filter("Markdown or text", &["md", "markdown", "txt"])
         .blocking_pick_file()
     else {

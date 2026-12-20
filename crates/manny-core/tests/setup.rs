@@ -148,6 +148,19 @@ fn scaffold_brief_and_global_picks() {
     let agents = fs::read_to_string(laravel.join("AGENTS.md")).unwrap();
     assert!(agents.contains("@docs/agents/AGENTS.md"), "{agents}");
 
+    // A brief at the root is used as is, not replaced by a template.
+    let rooted = dir("rooted");
+    fs::write(rooted.join("PROJECT.md"), "# Shelf\n\nA reading tracker.\n").unwrap();
+    library::create_project(Target::Existing(&rooted), "default", None).unwrap();
+    assert_eq!(
+        library::read_brief(&rooted).unwrap(),
+        (
+            "PROJECT.md".into(),
+            "# Shelf\n\nA reading tracker.\n".into()
+        )
+    );
+    assert!(!rooted.join("docs/PROJECT.md").exists());
+
     // Other agent config it can't merge: refused, and the folder is left as it was.
     let busy = dir("busy");
     fs::create_dir_all(busy.join(".claude")).unwrap();

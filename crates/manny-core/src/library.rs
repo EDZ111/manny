@@ -163,10 +163,10 @@ Tech stack, hosting, budget, deadlines, compliance.
 
 /// The files a manny project needs. Never touches an existing file, except to add the secret-file
 /// lines to .gitignore. A README is only added to an empty folder.
-fn scaffold(root: &Path, was_empty: bool, name: &str) -> Result<()> {
-    let brief = root.join(BRIEF);
+fn scaffold(root: &Path, was_empty: bool, name: &str, brief_rel: &str) -> Result<()> {
+    let brief = root.join(brief_rel);
     if !brief.exists() {
-        std::fs::create_dir_all(brief.parent().expect("BRIEF has a folder"))?;
+        std::fs::create_dir_all(brief.parent().expect("a file path has a folder"))?;
         std::fs::write(&brief, BRIEF_STUB)?;
     }
     let gitignore = root.join(".gitignore");
@@ -269,7 +269,13 @@ pub fn create_project(
     if fresh {
         let mut doc: toml_edit::DocumentMut = crate::sync::template(&root, template)?.parse()?;
         if doc.get("project").and_then(|p| p.get("brief")).is_none() {
-            doc["project"]["brief"] = toml_edit::value(BRIEF);
+            // Many projects keep their brief at the root; use it rather than a blank template.
+            let brief = if !root.join(BRIEF).exists() && root.join("PROJECT.md").is_file() {
+                "PROJECT.md"
+            } else {
+                BRIEF
+            };
+            doc["project"]["brief"] = toml_edit::value(brief);
         }
         if let Some(pick) = import {
             let table: toml_edit::DocumentMut =
@@ -285,7 +291,8 @@ pub fn create_project(
         }
         return Err(e);
     }
-    scaffold(&root, was_empty, &name)?;
+    let brief = read_brief(&root)?.0;
+    scaffold(&root, was_empty, &name, &brief)?;
     crate::sync::sync(&root, false)?;
     crate::dashboard::add_project(&root)
 }
