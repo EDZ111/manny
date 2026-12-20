@@ -12,7 +12,7 @@
 
 ## Status
 
-**Phases 1–4 are working:** `manny init`, `sync`, `check [--setup]`, `hook`, `verify`, `health [--deep]`, `update`, `brainstorm` and `ui` (the desktop dashboard).
+**Phases 1–4 are working:** `manny init`, `sync`, `check [--setup]`, `hook`, `verify`, `health [--deep]`, `update`, `brainstorm`, `watch` and `ui` (the desktop dashboard).
 
 ```sh
 cargo install --path crates/manny-cli   # installs the `manny` binary (must be on PATH for hooks)
@@ -24,6 +24,7 @@ manny health                            # best-practice scorecard (zero tokens)
 manny health --deep --llm claude        # plus a semantic review by your own LLM
 manny brainstorm --llm claude           # architecture interview -> ARCHITECTURE.md + manny.toml
 manny update                            # fetch the latest best-practice packs
+manny watch                             # log uncommitted changes to protected paths as they happen
 manny ui                                # open the desktop dashboard for this project
 ```
 
@@ -33,7 +34,7 @@ The dashboard is a separate binary: `cargo install --path crates/manny-app`. On 
 
 `manny sync` never overwrites a file it did not create, or one edited by hand since the last sync, unless you pass `--force`.
 
-`manny sync` wires `manny hook` into all three agents: Claude Code `PreToolUse` in `.claude/settings.json`, Codex `PreToolUse` in `.codex/config.toml`, and Gemini CLI `BeforeTool` in `.gemini/settings.json`. Codex runs project hooks only after you trust the project and the hook (`/hooks`). The hook blocks edits to protected paths, changes to existing files in create-only paths, and blocked commands. It cannot see a file changed through a shell command (for example `sed -i`); `manny verify` catches those from `git status`. Events go to `~/.manny/events.jsonl` (set `MANNY_HOME` to move it).
+`manny sync` wires `manny hook` into all three agents: Claude Code `PreToolUse` in `.claude/settings.json`, Codex `PreToolUse` in `.codex/config.toml`, and Gemini CLI `BeforeTool` in `.gemini/settings.json`. Codex runs project hooks only after you trust the project and the hook (`/hooks`). The hook blocks edits to protected paths, changes to existing files in create-only paths, and blocked commands. It cannot see a file changed through a shell command (for example `sed -i`); `manny verify` catches those from `git status`, and `manny watch` reports them while they happen (it checks every 2 seconds; a change is reported once, then again only after it was committed or reverted). Events go to `~/.manny/events.jsonl` (set `MANNY_HOME` to move it).
 
 ---
 

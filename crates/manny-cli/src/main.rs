@@ -67,6 +67,12 @@ enum Cmd {
         )]
         url: String,
     },
+    /// Poll the project for uncommitted changes to protected paths and log them as violations.
+    Watch {
+        /// Seconds between checks.
+        #[arg(long, default_value_t = 2)]
+        interval: u64,
+    },
     /// Open the desktop dashboard (manny-app) for this project.
     Ui,
     /// Architecture, database and security interview; your LLM compiles it into ARCHITECTURE.md and manny.toml.
@@ -182,6 +188,29 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         " (up to date)"
                     }
                 );
+            }
+        }
+        Cmd::Watch { interval } => {
+            let cwd = std::env::current_dir()?;
+            let root = manny_core::config::find_root(&cwd)
+                .ok_or_else(|| anyhow::anyhow!("no manny.toml here or above; run `manny init`"))?;
+            let root = root.canonicalize().unwrap_or(root);
+            eprintln!("watching {} (Ctrl-C to stop)", root.display());
+            let mut seen = std::collections::HashSet::new();
+            // shortcut: polls `git status` instead of filesystem events; switch to the notify crate if this is too slow on huge repos.
+            loop {
+                match verify::new_violations(&root, &mut seen) {
+                    Ok(found) => {
+                        for (path, reason) in found {
+                            println!("FAIL {path} changed: {reason}");
+                            events::log(
+                                json!({ "kind": "watch", "project": root, "tool": "watch", "target": path, "decision": "violation", "reason": reason }),
+                            );
+                        }
+                    }
+                    Err(e) => eprintln!("warn {e:#}"),
+                }
+                std::thread::sleep(std::time::Duration::from_secs(interval.max(1)));
             }
         }
         Cmd::Ui => {

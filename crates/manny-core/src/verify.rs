@@ -124,6 +124,38 @@ pub fn find_secret(line: &str) -> Option<&'static str> {
 }
 
 /// Runs the gate. With `run_commands` false, skips [commands] verify (used by tests).
+fn violations_in(policy: &Policy, changes: &[(Change, String)]) -> Vec<(String, String)> {
+    changes
+        .iter()
+        .filter_map(|(change, path)| {
+            Some((
+                path.clone(),
+                policy.check_edit(path, *change != Change::Added)?,
+            ))
+        })
+        .collect()
+}
+
+/// Uncommitted changes that cross a protected or create-only boundary: (path, reason).
+pub fn violations(root: &Path) -> Result<Vec<(String, String)>> {
+    let (cfg, _) = config::load(root)?;
+    Ok(violations_in(&Policy::new(&cfg)?, &changes(root)?))
+}
+
+/// For `manny watch`: violations not reported since they last appeared. `seen` carries state
+/// between calls; a path drops out of it once fixed or committed, so a later change reports again.
+pub fn new_violations(
+    root: &Path,
+    seen: &mut std::collections::HashSet<String>,
+) -> Result<Vec<(String, String)>> {
+    let now = violations(root)?;
+    seen.retain(|p| now.iter().any(|(q, _)| q == p));
+    Ok(now
+        .into_iter()
+        .filter(|(p, _)| seen.insert(p.clone()))
+        .collect())
+}
+
 pub fn verify(root: &Path, run_commands: bool) -> Result<Vec<Finding>> {
     let (cfg, _) = config::load(root)?;
     let policy = Policy::new(&cfg)?;
@@ -133,14 +165,13 @@ pub fn verify(root: &Path, run_commands: bool) -> Result<Vec<Finding>> {
         .collect();
 
     let changes = changes(root)?;
+    for (path, reason) in violations_in(&policy, &changes) {
+        out.push(f(
+            Level::Error,
+            format!("{path} changed: {reason}. If you made this change yourself, commit it."),
+        ));
+    }
     for (change, path) in &changes {
-        let blocked = policy.check_edit(path, *change != Change::Added);
-        if let Some(reason) = blocked {
-            out.push(f(
-                Level::Error,
-                format!("{path} changed: {reason}. If you made this change yourself, commit it."),
-            ));
-        }
         if *change == Change::Deleted {
             continue;
         }
