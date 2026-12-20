@@ -355,19 +355,6 @@ fn llm(name: &str) -> anyhow::Result<manny_core::llm::Llm> {
     manny_core::llm::Llm::from_name(name)
 }
 
-/// The vendored draw.io viewer: bundled as a resource; the source tree in debug builds.
-fn drawio_viewer(app: &AppHandle) -> PathBuf {
-    let dev =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/drawio/viewer-static.min.js");
-    if cfg!(debug_assertions) && dev.is_file() {
-        return dev;
-    }
-    app.path()
-        .resource_dir()
-        .map(|d| d.join("drawio/viewer-static.min.js"))
-        .unwrap_or(dev)
-}
-
 /// One brainstorm turn: the LLM's reply to the last user message.
 #[tauri::command]
 async fn brainstorm_chat(
@@ -586,7 +573,7 @@ async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
             .map(|d| d.as_millis() as u64)
     };
     let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
-    // Modified times, so the viewer reloads after an edit in draw.io.
+    // Modified times, so the viewer reloads after an edit.
     Ok(serde_json::json!({
         "system": modified(brainstorm::SYSTEM_FILE),
         "current": modified(brainstorm::CURRENT_SYSTEM_FILE),
@@ -595,88 +582,37 @@ async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
     }))
 }
 
-/// Opens a system diagram in the app the OS uses for .drawio files (the draw.io desktop app).
-#[tauri::command]
-async fn open_diagram(which: String, project: State<'_, Project>) -> Result<(), String> {
-    let rel = match which.as_str() {
+fn diagram_path(which: &str, project: &Project) -> Result<PathBuf, String> {
+    let rel = match which {
         "system" => brainstorm::SYSTEM_FILE,
         "current" => brainstorm::CURRENT_SYSTEM_FILE,
         _ => return Err("unknown diagram".into()),
     };
-    let path = project.root().join(rel);
-    if !path.is_file() {
-        return Err(format!("{rel} doesn't exist yet"));
-    }
-    let opener = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(windows) {
-        "explorer"
-    } else {
-        "xdg-open"
-    };
-    let ok = std::process::Command::new(opener)
-        .arg(&path)
-        .status()
-        .map(|s| s.success() || cfg!(windows))
-        .unwrap_or(false);
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "No app opens .drawio files. Install the free draw.io desktop app (https://www.drawio.com), \
-             or open {} at app.diagrams.net (it runs in your browser; the file stays on your computer).",
-            path.display()
-        ))
-    }
+    Ok(project.root().join(rel))
 }
 
-/// Serves the Diagrams tab's iframe on its own origin: `/viewer.js` is draw.io's viewer and
-/// `/system.html` or `/current.html` a page showing that diagram. The CSP blocks every network
-/// request, so neither the viewer nor the diagram can reach out.
-fn serve_drawio(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
-    let builder = tauri::http::Response::builder().header(
-        "Content-Security-Policy",
-        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:",
-    );
-    let not_found = |msg: &str| {
-        tauri::http::Response::builder()
-            .status(404)
-            .body(msg.as_bytes().to_vec())
-            .expect("a valid response")
-    };
-    let rel = match path {
-        "/viewer.js" => {
-            return match std::fs::read(drawio_viewer(app)) {
-                Ok(js) => builder
-                    .header("Content-Type", "text/javascript")
-                    .body(js)
-                    .expect("a valid response"),
-                Err(_) => not_found("draw.io viewer missing"),
-            }
-        }
-        "/system.html" => brainstorm::SYSTEM_FILE,
-        "/current.html" => brainstorm::CURRENT_SYSTEM_FILE,
-        _ => return not_found("not found"),
-    };
-    let Ok(xml) = std::fs::read_to_string(app.state::<Project>().root().join(rel)) else {
-        return not_found("No diagram yet.");
-    };
-    let config = serde_json::json!({ "xml": xml, "nav": true, "resize": true, "toolbar": "zoom", "lightbox": false, "edit": null });
-    let attr = config
-        .to_string()
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
-    let html = format!(
-        "<!doctype html><meta charset=\"utf-8\"><style>html,body{{margin:0;background:#fff}}</style>\
-         <div class=\"mxgraph\" data-mxgraph=\"{attr}\"></div><script src=\"viewer.js\"></script>"
-    );
-    builder
-        .header("Content-Type", "text/html; charset=utf-8")
-        .body(html.into_bytes())
-        .expect("a valid response")
+/// The .excalidraw file, for the diagram editor.
+#[tauri::command]
+async fn read_diagram(which: String, project: State<'_, Project>) -> Result<String, String> {
+    let path = diagram_path(&which, &project)?;
+    std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
+
+/// Saves the diagram editor's file.
+#[tauri::command]
+async fn save_diagram(
+    which: String,
+    file: String,
+    project: State<'_, Project>,
+) -> Result<(), String> {
+    if file.len() > 20 << 20 || !manny_core::excalidraw::is_file(&file) {
+        return Err("That isn't an Excalidraw diagram; nothing was saved".into());
+    }
+    let path = diagram_path(&which, &project)?;
+    std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+
 
 /// Apps started from Finder or a desktop launcher get a bare PATH, without Homebrew, nvm or
 /// ~/.local/bin, so `node`, `claude`, `codex` and `gemini` aren't found. Take the login shell's.
@@ -724,9 +660,6 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .register_uri_scheme_protocol("drawio", |ctx, req| {
-            serve_drawio(ctx.app_handle(), req.uri().path())
-        })
         .manage(Project {
             root: Mutex::new(root),
             shown: Mutex::new(None),
@@ -756,7 +689,8 @@ fn main() {
             save_architecture_review,
             brainstorm_apply,
             diagrams,
-            open_diagram,
+            read_diagram,
+            save_diagram,
             ask_manny,
             accounts,
             kb_info,

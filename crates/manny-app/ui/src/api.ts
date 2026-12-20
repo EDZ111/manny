@@ -101,12 +101,12 @@ export interface Proposal {
   system: SystemGraph;
   database: string;
 }
-/** The system diagram as the LLM describes it; manny lays it out into a .drawio file. */
+/** The system diagram as the LLM describes it; manny lays it out into an .excalidraw file. */
 export interface SystemGraph {
   nodes: { id: string; label: string; kind: string; tech: string }[];
   edges: { from: string; to: string; label: string }[];
 }
-/** `system` and `current` are the .drawio files' modification times (ms), or null if missing. */
+/** `system` and `current` are the .excalidraw files' modification times (ms), or null if missing. */
 export interface Diagrams { system: number | null; current: number | null; database: string; current_database: string }
 export const brainstormChat = (llmName: string, history: Msg[]) => invoke<string>("brainstorm_chat", { llmName, history });
 export const brainstormPropose = (llmName: string, history: Msg[], choice: Choice | null) =>
@@ -131,8 +131,10 @@ export const reviewArchitecture = (llmName: string) => invoke<Review>("review_ar
 export const saveArchitectureReview = (review: Review) => invoke<string[]>("save_architecture_review", { review });
 export const brainstormApply = (plan: Proposal) => invoke<string[]>("brainstorm_apply", { plan });
 export const diagrams = () => invoke<Diagrams>("diagrams");
-/** Opens a .drawio file in the OS's draw.io app; rejects with how to get one if none is installed. */
-export const openDiagram = (which: "system" | "current") => invoke<void>("open_diagram", { which });
+/** The .excalidraw file of the planned or the current system. */
+export const readDiagram = (which: "system" | "current") => invoke<string>("read_diagram", { which });
+/** Rejects unless `file` is an Excalidraw file. */
+export const saveDiagram = (which: "system" | "current", file: string) => invoke<void>("save_diagram", { which, file });
 
 // Ask manny.
 export interface RuleLists { advisory: string[]; protected: string[]; create_only: string[]; blocked: string[]; verify: string[] }

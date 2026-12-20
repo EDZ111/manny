@@ -4,6 +4,23 @@ import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } 
 let mockCurrent = "";
 let mockDb = "";
 let mockCurrentDb = "";
+// A two-part map in the shape manny writes, for the Diagrams tab.
+const box = (id: string, x: number, label: string, fill: string) => [
+  { type: "rectangle", id, x, y: 0, width: 180, height: 80, backgroundColor: fill, fillStyle: "solid", roundness: { type: 3 }, boundElements: [{ type: "text", id: `${id}t` }] },
+  { type: "text", id: `${id}t`, x: x + 40, y: 28, width: 100, height: 24, text: label, originalText: label, fontSize: 16, fontFamily: 5, textAlign: "center", verticalAlign: "middle", containerId: id },
+];
+const mockSketch = {
+  type: "excalidraw",
+  version: 2,
+  source: "manny",
+  elements: [
+    ...box("web", 0, "Shop\nReact", "#a5d8ff"),
+    ...box("api", 300, "API\nNode", "#b2f2bb"),
+    { type: "arrow", id: "e0", x: 180, y: 40, width: 120, height: 0, points: [[0, 0], [120, 0]], endArrowhead: "arrow", startBinding: { elementId: "web", focus: 0, gap: 4 }, endBinding: { elementId: "api", focus: 0, gap: 4 } },
+  ],
+  appState: { viewBackgroundColor: "#ffffff" },
+  files: {},
+};
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -218,7 +235,7 @@ system: {
     case "save_architecture_review":
       mockCurrent = "# Current architecture\n\nA Laravel monolith.\n\n## Issues\n\n- **[high] No rate limit on login**";
       mockCurrentDb = (args.review as { database: string }).database;
-      return ["docs/architecture/current.md", "docs/diagrams/current.drawio", "docs/diagrams/current-database.mmd"];
+      return ["docs/architecture/current.md", "docs/diagrams/current.excalidraw", "docs/diagrams/current-database.mmd"];
     case "brainstorm_options":
       return [
         {
@@ -246,12 +263,13 @@ system: {
       ];
     case "brainstorm_apply":
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
-      return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.drawio", "docs/diagrams/database.mmd"];
+      return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.excalidraw", "docs/diagrams/database.mmd"];
     case "diagrams":
-      // The preview can't serve the draw.io viewer, so it reports no map files.
-      return { system: null, current: null, database: mockDb, current_database: mockCurrentDb };
-    case "open_diagram":
-      throw "Browser preview: the desktop app opens the .drawio file in draw.io.";
+      return { system: mockDb ? 1 : null, current: mockCurrentDb ? 1 : null, database: mockDb, current_database: mockCurrentDb };
+    case "read_diagram":
+      return JSON.stringify(mockSketch);
+    case "save_diagram":
+      return null;
     case "kb_info":
     case "kb_update":
       return {

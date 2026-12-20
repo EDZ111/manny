@@ -1,7 +1,7 @@
-//! The app's brainstorm proposal: a draw.io system diagram and a Mermaid database diagram written
+//! The app's brainstorm proposal: an Excalidraw system diagram and a Mermaid database diagram written
 //! next to ARCHITECTURE.md, apart from the imported current-system diagrams.
 use manny_core::brainstorm::{self, Plan, Review};
-use manny_core::drawio::{Edge, Graph, Node};
+use manny_core::excalidraw::{Edge, Graph, Node};
 use std::fs;
 use std::path::PathBuf;
 
@@ -57,8 +57,8 @@ fn proposal_writes_diagrams() {
     for f in [brainstorm::SYSTEM_FILE, brainstorm::DATABASE_FILE] {
         assert!(wrote.contains(&f.to_string()), "{f} in {wrote:?}");
     }
-    let xml = fs::read_to_string(root.join(brainstorm::SYSTEM_FILE)).unwrap();
-    assert!(xml.starts_with("<mxfile") && xml.contains("shape=cylinder3"));
+    let file = fs::read_to_string(root.join(brainstorm::SYSTEM_FILE)).unwrap();
+    assert!(manny_core::excalidraw::is_file(&file), "{file}");
     assert!(fs::read_to_string(root.join(brainstorm::DATABASE_FILE))
         .unwrap()
         .starts_with("erDiagram"));

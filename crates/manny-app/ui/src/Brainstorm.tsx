@@ -265,7 +265,7 @@ function ReviewPanel({ review, busy, onSave, onCancel }: { review: Review; busy:
       )}
       <p className="muted">
         Save writes docs/architecture/current.md
-        {review.system.nodes.length ? `, a draw.io map of the ${review.system.nodes.length} parts it found` : ""}
+        {review.system.nodes.length ? `, a map of the ${review.system.nodes.length} parts it found` : ""}
         {review.database.trim() ? " and this data model" : ""} (shown on the Diagrams tab as the current system). Proposals start from it.
       </p>
       <div className="row">
@@ -393,7 +393,7 @@ function ProposalReview({
         <legend>Diagrams</legend>
         <label className="check">
           <input type="checkbox" checked={withSystem} disabled={!parts} onChange={(e) => setWithSystem(e.target.checked)} />
-          System map of the planned system{parts ? ` (${parts} parts: ${proposal.system.nodes.map((n) => n.label).join(", ")})` : ": none proposed"}, saved as a draw.io file in docs/diagrams/system.drawio
+          System map of the planned system{parts ? ` (${parts} parts: ${proposal.system.nodes.map((n) => n.label).join(", ")})` : ": none proposed"}, saved as an Excalidraw drawing in docs/diagrams/system.excalidraw
         </label>
         <label className="check">
           <input type="checkbox" checked={withDb} disabled={!proposal.database.trim()} onChange={(e) => setWithDb(e.target.checked)} />

@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; frame-src drawio: http://drawio.localhost",
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; font-src 'self' data:; worker-src 'self' blob:",
       "devCsp": null
     }
   },
@@ -43,9 +43,6 @@
       "deb": {
         "depends": []
       }
-    },
-    "resources": {
-      "../../vendor/drawio/viewer-static.min.js": "drawio/viewer-static.min.js", "../../vendor/drawio/LICENSE": "drawio/LICENSE"
     }
   }
 }

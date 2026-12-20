@@ -1,13 +1,16 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useId, useState } from "react";
-import { diagrams, openDiagram, type Diagrams } from "./api";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { diagrams, type Diagrams } from "./api";
+
+// Excalidraw is large: load it only on this tab. Its fonts ship with the app (see predev/prebuild).
+(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = `${window.location.origin}/`;
+const Sketch = lazy(() => import("./Sketch"));
 
 const SIDES = [
   {
     which: "system",
     title: "Planned system",
     from: "the proposal you applied in Brainstorm",
-    file: "docs/diagrams/system.drawio",
+    file: "docs/diagrams/system.excalidraw",
     db: "docs/diagrams/database.mmd",
     empty: "Nothing planned yet. In Brainstorm, propose architectures, choose one and apply it.",
   },
@@ -15,59 +18,42 @@ const SIDES = [
     which: "current",
     title: "Current system",
     from: "your code, when you imported it in Brainstorm",
-    file: "docs/diagrams/current.drawio",
+    file: "docs/diagrams/current.excalidraw",
     db: "docs/diagrams/current-database.mmd",
     empty: "Not imported. For a project with code, Brainstorm starts by importing its current architecture.",
   },
 ] as const;
 
-/** The planned and the current system: each a draw.io map plus a Mermaid data model. */
+/** The planned and the current system: each an Excalidraw map plus a Mermaid data model. */
 export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstorm: () => void }) {
   const [d, setD] = useState<Diagrams | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    const load = () =>
-      diagrams()
-        .then((x) => live && setD(x))
-        .catch((e) => live && setError(String(e)));
     setD(null);
     setError(null);
-    load();
-    // Back from editing in draw.io: show the saved changes.
-    window.addEventListener("focus", load);
+    diagrams()
+      .then((x) => live && setD(x))
+      .catch((e) => live && setError(String(e)));
     return () => {
       live = false;
-      window.removeEventListener("focus", load);
     };
   }, [root]);
 
   if (!d) return error ? <div className="notice error" role="alert">{error}</div> : null;
-  const open = (which: "system" | "current") => {
-    setError(null);
-    openDiagram(which).catch((e) => setError(String(e)));
-  };
   return (
     <>
       <p className="hint">
-        Brainstorm writes these. System maps are draw.io files: Open in draw.io to move boxes or add parts, save, and
-        manny shows your changes when you come back. Data models are Mermaid text files you can edit in any editor.
+        Brainstorm writes these. System maps are Excalidraw drawings: Edit to move boxes, add parts or arrows, then Save.
+        Data models are Mermaid text files you can edit in any editor.
       </p>
-      {error && <div className="notice error" role="alert">{error}</div>}
       {SIDES.map((side) => {
         const map = d[side.which];
         const db = side.which === "system" ? d.database : d.current_database;
         return (
           <section className="card diagram" key={side.which}>
-            <div className="row">
-              <h2 className="grow">{side.title}</h2>
-              {map && (
-                <button type="button" className="secondary" onClick={() => open(side.which)}>
-                  Open in draw.io
-                </button>
-              )}
-            </div>
+            <h2>{side.title}</h2>
             {!map && !db ? (
               <div className="empty">
                 <p>{side.empty}</p>
@@ -82,8 +68,9 @@ export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstor
                   <>
                     <h3>System map</h3>
                     <p className="muted">Who uses it, the parts, and how they talk. {side.file}</p>
-                    {/* Own origin, no network, no access to manny: draw.io's viewer only draws. */}
-                    <iframe title={`${side.title} map`} sandbox="allow-scripts" src={`${convertFileSrc(`${side.which}.html`, "drawio")}?v=${map}`} />
+                    <Suspense fallback={<p className="muted">Loading the drawing…</p>}>
+                      <Sketch which={side.which} version={map} />
+                    </Suspense>
                   </>
                 ) : (
                   <p className="muted">No system map.</p>

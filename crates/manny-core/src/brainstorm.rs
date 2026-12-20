@@ -1,13 +1,13 @@
 //! Brainstorming a project with the user's own LLM, compiled into ARCHITECTURE.md plus rules
 //! merged into manny.toml. `manny brainstorm` runs a fixed interview; the app runs a free chat
-//! whose proposal also carries diagrams: a draw.io diagram of the system and a Mermaid diagram
+//! whose proposal also carries diagrams: an Excalidraw diagram of the system and a Mermaid diagram
 //! of the database.
 //!
 //! CLIs run through [`Llm`], in an empty folder: the agent sees only the prompt and writes
 //! nothing. manny writes the files, and only what the user accepted.
 
 use crate::config;
-use crate::drawio::{self, Graph};
+use crate::excalidraw::{self, Graph};
 use crate::llm::Llm;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -18,9 +18,9 @@ use std::process::Command;
 pub const ARCHITECTURE_FILE: &str = "ARCHITECTURE.md";
 /// The planned system (from an applied proposal) and the current one (from an import) are kept
 /// apart, so applying a proposal never replaces the map of what exists.
-pub const SYSTEM_FILE: &str = "docs/diagrams/system.drawio";
+pub const SYSTEM_FILE: &str = "docs/diagrams/system.excalidraw";
 pub const DATABASE_FILE: &str = "docs/diagrams/database.mmd";
-pub const CURRENT_SYSTEM_FILE: &str = "docs/diagrams/current.drawio";
+pub const CURRENT_SYSTEM_FILE: &str = "docs/diagrams/current.excalidraw";
 pub const CURRENT_DATABASE_FILE: &str = "docs/diagrams/current-database.mmd";
 
 /// (section, question)
@@ -47,7 +47,7 @@ pub struct Plan {
     pub create_only: Vec<String>,
     pub blocked: Vec<String>,
     pub verify: Vec<String>,
-    /// The parts of the system and how they talk, drawn into a draw.io file.
+    /// The parts of the system and how they talk, drawn into an Excalidraw file.
     pub system: Graph,
     /// Mermaid erDiagram of the saved data.
     pub database: String,
@@ -150,7 +150,7 @@ fn write_diagrams(
 ) -> Result<Vec<String>> {
     let mut wrote = vec![];
     if !system.is_empty() {
-        write_file(root, system_file, &drawio::to_xml(system))?;
+        write_file(root, system_file, &excalidraw::to_json(system))?;
         wrote.push(system_file.to_string());
     }
     if !database.trim().is_empty() {
