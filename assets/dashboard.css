@@ -244,6 +244,24 @@ textarea.brief { min-height: 55vh; font: 13px/1.5 ui-monospace, SFMono-Regular, 
 .diagram .mermaid { overflow: auto; }
 .diagram .mermaid svg { max-width: 100%; height: auto; }
 
+/* Brainstorm steps: done is a tick, current is filled and bold, so neither relies on color. */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); }
+.steps li { display: flex; align-items: center; gap: 6px; }
+.steps .n { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--muted); border-radius: 50%; font-size: 11px; font-weight: 600; }
+.steps .current { color: var(--text); font-weight: 600; }
+.steps .current .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.steps .done .n { background: var(--ok-bg); border-color: var(--ok); color: var(--ok-text); }
+.hint { margin: 0; font-size: 13px; max-width: 75ch; }
+.brainstorm .notice { margin: 0; }
+/* A running job: stays in view at the bottom of a long page. */
+.busy { position: sticky; bottom: 12px; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 13px; }
+.busy::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .busy::before { animation: none; } }
+.empty { padding: 20px 16px; border: 1px dashed var(--line); border-radius: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.empty p { margin: 0; }
+.diagram > .muted { margin: 6px 0 12px; }
+
 /* Ask manny: suggested rule fixes as a ticked diff. */
 .diff { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 12px; }
 .diff .check { padding: 4px 8px; border-radius: 6px; }

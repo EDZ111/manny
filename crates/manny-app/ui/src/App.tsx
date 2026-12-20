@@ -182,7 +182,7 @@ export function App() {
           ) : tab === "brainstorm" ? (
             <BrainstormView key={snap.root} root={snap.root} onDiagrams={() => setTab("diagrams")} />
           ) : tab === "diagrams" ? (
-            <DiagramsView key={snap.root} root={snap.root} />
+            <DiagramsView key={snap.root} root={snap.root} onBrainstorm={() => setTab("brainstorm")} />
           ) : tab === "ask" ? (
             <AskView key={snap.root} root={snap.root} onApplied={load} />
           ) : tab === "health" ? (

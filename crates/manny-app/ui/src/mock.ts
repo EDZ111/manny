@@ -3,6 +3,7 @@ import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } 
 
 let mockCurrent = "";
 let mockDb = "";
+let mockBlueprint = false;
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -112,7 +113,12 @@ function snapshotFor(path: string): Snapshot {
   };
 }
 
-export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unknown {
+// The LLM jobs take a moment here too, so the preview shows their progress notice.
+const SLOW = new Set(["brainstorm_chat", "brainstorm_options", "brainstorm_propose", "brainstorm_apply", "review_architecture", "save_architecture_review", "draw_diagrams"]);
+export const mockInvoke = (cmd: string, args: Record<string, unknown> = {}): unknown =>
+  SLOW.has(cmd) ? new Promise((done) => setTimeout(() => done(respond(cmd, args)), 2500)) : respond(cmd, args);
+
+function respond(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
     case "snapshot":
       return snapshotFor(current);
@@ -183,13 +189,15 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
           { severity: "high", title: "No rate limit on login", detail: "routes/web.php exposes /login without throttling; add throttle middleware.", files: ["routes/web.php"] },
           { severity: "medium", title: "Queue runs on the sync driver", detail: "Mail is sent inside requests; use a database or Redis queue.", files: ["config/queue.php"] },
         ],
-        plan: null,
-        architecture: null,
+        plan: { files: [] },
+        architecture: { nodes: [] },
         database: "erDiagram\n  USER ||--o{ ORDER : places",
       };
     case "save_architecture_review":
       mockCurrent = "# Current architecture\n\nA Laravel monolith.\n\n## Issues\n\n- **[high] No rate limit on login**";
-      return { wrote: ["docs/architecture/current.md", "docs/diagrams/database.mmd"], draw_error: null };
+      mockBlueprint = true;
+      mockDb = (args.review as { database: string }).database;
+      return { wrote: ["docs/architecture/current.md", "docs/diagrams/plan.json", "docs/diagrams/architecture.json", "docs/diagrams/database.mmd"], draw_error: null };
     case "brainstorm_options":
       return [
         {
@@ -217,9 +225,10 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       ];
     case "brainstorm_apply":
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
+      if ((args.plan as { plan: unknown }).plan) mockBlueprint = true;
       return { wrote: ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/database.mmd"], draw_error: null };
     case "diagrams":
-      return { blueprint: true, map: null, database: mockDb };
+      return { blueprint: mockBlueprint, map: null, database: mockDb };
     case "draw_diagrams":
       return "Browser preview: the desktop app runs floorplan here.";
     case "kb_info":

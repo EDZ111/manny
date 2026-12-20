@@ -3,10 +3,10 @@ import { useEffect, useId, useState } from "react";
 import { diagrams, drawDiagrams, getSettings, type Diagrams } from "./api";
 
 /** The floorplan system map and the Mermaid database diagram from docs/diagrams/. */
-export function DiagramsView({ root }: { root: string }) {
+export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstorm: () => void }) {
   const [d, setD] = useState<Diagrams | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
   const load = () =>
     diagrams()
@@ -19,58 +19,79 @@ export function DiagramsView({ root }: { root: string }) {
   }, [root]);
 
   const redraw = async () => {
-    setBusy(true);
     setError(null);
     try {
       const llm = (await getSettings()).settings.llm || "claude";
+      setBusy(`Drawing the map… If floorplan rejects the blueprint, ${llm} tries to fix it, which can take a few minutes.`);
       const report = await drawDiagrams(llm);
       if (report) setError(`floorplan could not draw the map, and ${llm} could not fix it:\n${report}`);
       await load();
     } catch (e) {
       setError(String(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   if (!d) return error ? <div className="notice error" role="alert">{error}</div> : null;
-  if (!d.blueprint && !d.database)
-    return (
-      <section className="card">
-        <h2>Diagrams</h2>
-        <p className="muted">No diagrams yet. Brainstorm, then Propose architecture: the system map and database diagram land in docs/diagrams/.</p>
-      </section>
-    );
+  const toBrainstorm = (
+    <button type="button" onClick={onBrainstorm}>
+      Open Brainstorm
+    </button>
+  );
   return (
     <>
+      <p className="hint">
+        Brainstorm writes these diagrams. They show the system as it is after you import the current code, and the planned
+        system once you apply a proposal: applying replaces the imported ones.
+      </p>
       {error && <div className="notice error" role="alert">{error}</div>}
-      {d.blueprint && (
-        <section className="card diagram">
-          <div className="row">
-            <h2 className="grow">System map</h2>
-            <button type="button" onClick={redraw} disabled={busy}>
-              {busy ? "Drawing…" : "Redraw"}
+      <section className="card diagram">
+        <div className="row">
+          <h2 className="grow">System map</h2>
+          {d.blueprint && (
+            <button type="button" onClick={redraw} disabled={!!busy}>
+              {d.map ? "Redraw map" : "Draw map"}
             </button>
-          </div>
-          <p className="muted">
-            Drawn by floorplan (github.com/haydenschmitty/floorplan, MIT) from docs/diagrams/plan.json and
-            architecture.json. Edit those, then Redraw.
-          </p>
-          {d.map ? (
-            // Own origin, no network, no access to manny: the map's scripts only draw.
-            <iframe title="System map" sandbox="allow-scripts" src={`${convertFileSrc("index.html", "floorplan")}?v=${d.map}`} />
-          ) : (
-            <p className="muted">Not drawn yet: Redraw (needs Node.js 18 or newer).</p>
           )}
-        </section>
-      )}
-      {d.database && (
-        <section className="card diagram">
-          <h2>Database</h2>
-          <p className="muted">docs/diagrams/database.mmd (Mermaid)</p>
+        </div>
+        <p className="muted">
+          The parts of the system, their files and routes, and how they connect. Zoom in for more detail.
+          {d.blueprint &&
+            " Drawn by floorplan (github.com/haydenschmitty/floorplan, MIT) from docs/diagrams/plan.json and architecture.json; if you edit those files by hand, redraw."}
+        </p>
+        {/* Always mounted, so screen readers announce the text when drawing starts. */}
+        <div className={busy ? "busy" : "sr-only"} role="status">
+          {busy}
+        </div>
+        {!d.blueprint ? (
+          <div className="empty">
+            <p>No system map yet. In Brainstorm, import the current code or apply a proposal to get one.</p>
+            {toBrainstorm}
+          </div>
+        ) : d.map ? (
+          // Own origin, no network, no access to manny: the map's scripts only draw.
+          <iframe title="System map" sandbox="allow-scripts" src={`${convertFileSrc("index.html", "floorplan")}?v=${d.map}`} />
+        ) : (
+          <div className="empty">
+            <p>The blueprint is saved, but the map has not been drawn from it yet. Click Draw map (needs Node.js 18 or newer).</p>
+          </div>
+        )}
+      </section>
+      <section className="card diagram">
+        <h2>Data model</h2>
+        <p className="muted">
+          The tables and how they relate.{d.database && " From docs/diagrams/database.mmd (a Mermaid ER diagram); edit that file to change it."}
+        </p>
+        {d.database ? (
           <Mermaid text={d.database} />
-        </section>
-      )}
+        ) : (
+          <div className="empty">
+            <p>No data model yet. Brainstorm writes one when the imported code or the applied proposal has a database.</p>
+            {d.blueprint && toBrainstorm}
+          </div>
+        )}
+      </section>
     </>
   );
 }
