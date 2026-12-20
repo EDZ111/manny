@@ -67,7 +67,8 @@ header {
   padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--line);
 }
 .mascot { width: 56px; height: 56px; border-radius: 12px; }
-.title { flex: 1; min-width: 0; }
+.title { flex: 0 1 auto; min-width: 0; max-width: 240px; }
+.title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 h1 { margin: 0; font-size: 20px; color: var(--accent); }
 h2 { margin: 0; font-size: 16px; color: var(--accent); }
 /* Pack names come lowercase from the pack files. */
@@ -78,17 +79,32 @@ h3 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spac
 .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
 .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
 .badge.error { background: var(--error-bg); color: var(--error-text); }
-/* The tab menu stays at the top of the window while the page scrolls. */
-nav { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 24px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.tab {
-  border: 0; background: none; padding: 12px 14px; font: inherit; color: var(--muted); white-space: nowrap;
-  border-bottom: 2px solid transparent; cursor: pointer;
+/* The project header holds the tab menu and stays at the top while the page scrolls. */
+.content > header { position: sticky; top: 0; z-index: 5; }
+/* Tabs sit between the title and the badge; when the header is too narrow for that, they
+   take a second row inside the header (scrolling sideways below 820px). */
+.content > header { flex-wrap: wrap; row-gap: 8px; container-type: inline-size; }
+@container (max-width: 1110px) {
+  .content > header nav { order: 3; flex-basis: 100%; justify-content: flex-start; padding: 2px 0; }
+  .content > header .badge { margin-left: auto; }
 }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+header nav { flex: 1 1 0; min-width: 0; display: flex; justify-content: safe center; gap: 2px; overflow-x: auto; scrollbar-width: thin; padding: 2px; }
+/* Plain text tabs: the active one is marked by weight and a short bar under the label,
+   not by a fill or a border box. */
+.tab {
+  flex: none; position: relative; border: 0; border-radius: 4px; background: none; padding: 8px 10px;
+  font: inherit; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer;
+}
+.tab::after {
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; border-radius: 1px;
+  background: transparent;
+}
+.tab.active { color: var(--text); font-weight: 600; }
+.tab.active::after { background: var(--text); }
 /* Tabs are buttons: keep the generic button hover (a navy fill) off them. */
-.tab:hover { background: var(--hover); color: var(--text); }
-.tab.active:hover { color: var(--accent); }
-.tab:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab:hover, .tab.active:hover { background: none; color: var(--text); }
+.tab:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }

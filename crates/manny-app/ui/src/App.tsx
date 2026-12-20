@@ -157,25 +157,25 @@ export function App() {
             <h1>{snap?.name ?? "manny"}</h1>
             <p className="path">{snap?.root}</p>
           </div>
+          <nav aria-label="Project views">
+            {(
+              [
+                ["brief", "Brief"],
+                ["brainstorm", "Brainstorm"],
+                ["diagrams", "Diagrams"],
+                ["health", "Health & Readiness"],
+                ["map", "Rule & Config Map"],
+                ["timeline", "Violation Timeline"],
+                ["ask", "Ask manny"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} className={`tab ${tab === id ? "active" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </nav>
           <span className={`badge ${level}`}>{error ? "Out of alignment" : (snap?.status_text ?? "Loading")}</span>
         </header>
-        <nav>
-          {(
-            [
-              ["brief", "Brief"],
-              ["brainstorm", "Brainstorm"],
-              ["diagrams", "Diagrams"],
-              ["health", "Health & Readiness"],
-              ["map", "Rule & Config Map"],
-              ["timeline", "Violation Timeline"],
-              ["ask", "Ask manny"],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} className={`tab ${tab === id ? "active" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </nav>
         {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
         <main>
           {error ? (
