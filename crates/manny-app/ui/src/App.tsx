@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import mascot from "../../../../assets/mascot-128.png";
-import { promote, snapshot, type ManEvent, type PromoteKind, type Snapshot } from "./api";
+import {
+  addProject,
+  projects,
+  promote,
+  selectProject,
+  snapshot,
+  type ManEvent,
+  type ProjectEntry,
+  type PromoteKind,
+  type Snapshot,
+} from "./api";
 
 type Tab = "health" | "map" | "timeline";
 type Notice = { ok: boolean; text: string } | null;
 type Promote = (kind: PromoteKind, value: string) => void;
 
 const REFRESH_MS = 3000;
+// Every project gets a full status check, so the list refreshes less often than the dashboard.
+const PROJECTS_REFRESH_MS = 10000;
 
 function ago(ts = 0): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
@@ -21,6 +33,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("health");
   const [notice, setNotice] = useState<Notice>(null);
+  const [list, setList] = useState<ProjectEntry[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -31,11 +44,49 @@ export function App() {
     }
   }, []);
 
+  const loadList = useCallback(async () => {
+    try {
+      setList(await projects());
+    } catch {
+      // The dashboard shows the error; keep the last list.
+    }
+  }, []);
+
   useEffect(() => {
     load();
-    const id = setInterval(load, REFRESH_MS);
-    return () => clearInterval(id);
-  }, [load]);
+    loadList();
+    const a = setInterval(load, REFRESH_MS);
+    const b = setInterval(loadList, PROJECTS_REFRESH_MS);
+    return () => {
+      clearInterval(a);
+      clearInterval(b);
+    };
+  }, [load, loadList]);
+
+  const switchTo = async (path: string | null) => {
+    if (!path) return;
+    setNotice(null);
+    setSnap(null);
+    load();
+    loadList();
+  };
+
+  const onSelect = async (path: string) => {
+    try {
+      await selectProject(path);
+      switchTo(path);
+    } catch (e) {
+      setNotice({ ok: false, text: String(e) });
+    }
+  };
+
+  const onAdd = async () => {
+    try {
+      switchTo(await addProject());
+    } catch (e) {
+      setNotice({ ok: false, text: String(e) });
+    }
+  };
 
   const doPromote: Promote = async (kind, value) => {
     try {
@@ -48,45 +99,83 @@ export function App() {
 
   const level = error ? "error" : (snap?.status ?? "ok");
   return (
-    <>
-      <header>
-        <img className="mascot" src={mascot} alt="manny the chef manatee" />
-        <div className="title">
-          <h1>{snap?.name ?? "manny"}</h1>
-          <p className="path">{snap?.root}</p>
-        </div>
-        <span className={`badge ${level}`}>{error ? "Out of alignment" : (snap?.status_text ?? "Loading")}</span>
-      </header>
-      <nav>
-        {(
-          [
-            ["health", "Health & Readiness"],
-            ["map", "Rule & Config Map"],
-            ["timeline", "Violation Timeline"],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
-      <main>
-        {error ? (
-          <div className="card error">
-            <h2>Cannot read this project</h2>
-            <p>{error}</p>
-            <p>Run `manny init` in the project, or open manny-app with a project path.</p>
+    <div className="layout">
+      <Explorer list={list} onSelect={onSelect} onAdd={onAdd} />
+      <div className="content">
+        <header>
+          <img className="mascot" src={mascot} alt="manny the chef manatee" />
+          <div className="title">
+            <h1>{snap?.name ?? "manny"}</h1>
+            <p className="path">{snap?.root}</p>
           </div>
-        ) : !snap ? null : tab === "health" ? (
-          <HealthView snap={snap} />
-        ) : tab === "map" ? (
-          <MapView snap={snap} onPromote={doPromote} />
-        ) : (
-          <TimelineView snap={snap} onPromote={doPromote} />
-        )}
-      </main>
-    </>
+          <span className={`badge ${level}`}>{error ? "Out of alignment" : (snap?.status_text ?? "Loading")}</span>
+        </header>
+        <nav>
+          {(
+            [
+              ["health", "Health & Readiness"],
+              ["map", "Rule & Config Map"],
+              ["timeline", "Violation Timeline"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+        <main>
+          {error ? (
+            <div className="card error">
+              <h2>Cannot read this project</h2>
+              <p>{error}</p>
+              <p>Run `manny init` in the project, or open manny-app with a project path.</p>
+            </div>
+          ) : !snap ? null : tab === "health" ? (
+            <HealthView snap={snap} />
+          ) : tab === "map" ? (
+            <MapView snap={snap} onPromote={doPromote} />
+          ) : (
+            <TimelineView snap={snap} onPromote={doPromote} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function Explorer({
+  list,
+  onSelect,
+  onAdd,
+}: {
+  list: ProjectEntry[];
+  onSelect: (path: string) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <aside className="sidebar" aria-label="Projects">
+      <h2 className="sidebar-title">Projects</h2>
+      {list.length === 0 && <p className="muted sidebar-empty">No manny projects yet.</p>}
+      <ul className="projects">
+        {list.map((p) => (
+          <li key={p.path}>
+            <button
+              className={`project ${p.current ? "active" : ""}`}
+              title={p.path}
+              aria-current={p.current ? "page" : undefined}
+              onClick={() => onSelect(p.path)}
+            >
+              <span className={`dot ${p.status}`} aria-label={p.status} />
+              <span className="project-name">{p.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button className="add-project" onClick={onAdd}>
+        + Add project…
+      </button>
+    </aside>
   );
 }
 

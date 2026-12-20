@@ -1,0 +1,110 @@
+// Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
+import type { Level, ProjectEntry, Snapshot } from "./api";
+
+const now = () => Math.floor(Date.now() / 1000);
+
+const projectList: { path: string; status: Level }[] = [
+  { path: "/Users/dev/code/billing-api", status: "error" },
+  { path: "/Users/dev/code/docs-site", status: "ok" },
+  { path: "/Users/dev/code/mobile-app", status: "warn" },
+];
+let current = projectList[0].path;
+
+const statusText: Record<Level, string> = { ok: "All clear", warn: "Needs attention", error: "Out of alignment" };
+
+function snapshotFor(path: string): Snapshot {
+  const status = projectList.find((p) => p.path === path)?.status ?? "ok";
+  return {
+    name: path.split("/").pop() ?? path,
+    root: path,
+    status,
+    status_text: statusText[status],
+    setup: [
+      { level: "ok", message: ".claude/settings.json matches manny.lock" },
+      { level: "ok", message: ".codex/config.toml matches manny.lock" },
+      status === "error"
+        ? { level: "error", message: "AGENTS.md was edited by hand (drift); move the change into manny.toml" }
+        : { level: "ok", message: "AGENTS.md matches manny.lock" },
+      { level: status === "ok" ? "ok" : "warn", message: ".env is not gitignored" },
+    ],
+    health: [
+      {
+        pack: "anthropic",
+        version: "2026-12-20",
+        score: 66,
+        score_class: "warn",
+        results: [
+          {
+            id: "anthropic.no-shouting",
+            level: "error",
+            message: "Shouted rules can cause overcorrection. State them plainly.",
+            source: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+          },
+          { id: "anthropic.concise-instructions", level: "ok", message: "AGENTS.md is short.", source: "" },
+          { id: "anthropic.no-boilerplate", level: "ok", message: "No generic boilerplate.", source: "" },
+        ],
+      },
+      {
+        pack: "codex",
+        version: "2026-12-20",
+        score: 100,
+        score_class: "ok",
+        results: [{ id: "codex.doc-size", level: "ok", message: "AGENTS.md is under 32 KiB.", source: "" }],
+      },
+      {
+        pack: "security",
+        version: "2026-12-20",
+        score: 80,
+        score_class: "warn",
+        results: [
+          { id: "security.protect-governance", level: "ok", message: "Rules and hooks are protected.", source: "" },
+          { id: "security.env-gitignored", level: "error", message: "Secret files must be gitignored.", source: "manny recommendation" },
+        ],
+      },
+    ],
+    agents: [
+      { name: "Claude", enabled: true, files: [["CLAUDE.md", true], ["AGENTS.md", true], [".claude/settings.json", true]], issues: [] },
+      { name: "Codex", enabled: true, files: [["AGENTS.md", true], [".codex/config.toml", true]], issues: [] },
+      {
+        name: "Gemini",
+        enabled: false,
+        files: [[".gemini/settings.json", false], ["AGENTS.md", true]],
+        issues: [{ level: "warn", message: "Gemini is disabled in manny.toml" }],
+      },
+    ],
+    advisory: ["Keep changes small and focused on the task.", "IMPORTANT: never touch the billing module."],
+    enforced: [
+      ["protected", "manny.toml"],
+      ["protected", "AGENTS.md"],
+      ["protected", ".env"],
+      ["blocked", "git push --force"],
+    ],
+    events: [
+      { ts: now() - 40, kind: "hook", agent: "claude", tool: "Bash", target: "git push -f origin main", decision: "block", blocked: true, shell: true },
+      { ts: now() - 300, kind: "watch", tool: "watch", target: "AGENTS.md", decision: "violation", blocked: true, shell: false },
+      { ts: now() - 900, kind: "hook", agent: "codex", tool: "shell", target: "terraform destroy", decision: "allow", blocked: false, shell: true },
+      { ts: now() - 1800, kind: "hook", agent: "claude", tool: "Edit", target: "src/billing/rates.ts", decision: "allow", blocked: false, shell: false },
+      { ts: now() - 3600, kind: "verify", decision: "allow", blocked: false, shell: false },
+    ],
+  };
+}
+
+export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unknown {
+  switch (cmd) {
+    case "snapshot":
+      return snapshotFor(current);
+    case "projects":
+      return projectList.map(
+        (p): ProjectEntry => ({ path: p.path, name: p.path.split("/").pop() ?? p.path, status: p.status, current: p.path === current }),
+      );
+    case "select_project":
+      current = String(args.path);
+      return null;
+    case "add_project":
+      throw "Adding projects needs the desktop app (browser preview uses sample data).";
+    case "promote":
+      return `${String(args.value)} would be enforced (browser preview: nothing was changed)`;
+    default:
+      throw `unknown command ${cmd}`;
+  }
+}

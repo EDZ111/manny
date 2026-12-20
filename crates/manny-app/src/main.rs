@@ -9,11 +9,22 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 struct Project {
-    root: PathBuf,
+    /// The project shown in the dashboard; the explorer switches it.
+    root: Mutex<PathBuf>,
     /// Last status shown in the tray, so the icon is only redrawn on change.
     shown: Mutex<Option<Level>>,
+}
+
+impl Project {
+    fn root(&self) -> PathBuf {
+        self.root.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    fn set_root(&self, root: PathBuf) {
+        *self.root.lock().unwrap_or_else(|e| e.into_inner()) = root;
+    }
 }
 
 /// A filled circle in the status color, for the tray.
@@ -54,10 +65,13 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+// Commands are async so they run off the main thread: snapshots shell out to git.
+
 /// The dashboard's data, plus the derived fields the UI needs so no rule logic lives in TypeScript.
 #[tauri::command]
-fn snapshot(app: AppHandle, project: State<Project>) -> Result<Value, String> {
-    let s = match dashboard::snapshot(&project.root) {
+async fn snapshot(app: AppHandle, project: State<'_, Project>) -> Result<Value, String> {
+    let root = project.root();
+    let s = match dashboard::snapshot(&root) {
         Ok(s) => s,
         Err(e) => {
             set_tray(&app, &project, Level::Error);
@@ -66,7 +80,7 @@ fn snapshot(app: AppHandle, project: State<Project>) -> Result<Value, String> {
     };
     set_tray(&app, &project, s.status);
     let mut v = serde_json::to_value(&s).map_err(|e| e.to_string())?;
-    v["root"] = project.root.display().to_string().into();
+    v["root"] = root.display().to_string().into();
     v["status_text"] = dashboard::status_text(s.status).into();
     if let Some(packs) = v["health"].as_array_mut() {
         for (json, pack) in packs.iter_mut().zip(&s.health) {
@@ -85,13 +99,69 @@ fn snapshot(app: AppHandle, project: State<Project>) -> Result<Value, String> {
 
 /// kind is "protect" (path glob) or "block" (command).
 #[tauri::command]
-fn promote(kind: String, value: String, project: State<Project>) -> Result<String, String> {
+async fn promote(
+    kind: String,
+    value: String,
+    project: State<'_, Project>,
+) -> Result<String, String> {
     let p = match kind.as_str() {
         "protect" => Promote::Protect(value),
         "block" => Promote::Block(value),
         _ => return Err(format!("unknown promotion kind: {kind}")),
     };
-    dashboard::promote(&project.root, &p).map_err(|e| format!("{e:#}"))
+    dashboard::promote(&project.root(), &p).map_err(|e| format!("{e:#}"))
+}
+
+/// The explorer list: every known project with its status color.
+// shortcut: takes a full snapshot per project; fine for a handful, add a cheaper status check if lists grow.
+#[tauri::command]
+async fn projects(project: State<'_, Project>) -> Result<Vec<Value>, String> {
+    let current = project.root();
+    Ok(dashboard::projects(&current)
+        .into_iter()
+        .map(|p| {
+            let status = dashboard::snapshot(&p)
+                .map(|s| s.status)
+                .unwrap_or(Level::Error);
+            serde_json::json!({
+                "path": p.display().to_string(),
+                "name": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                "status": dashboard::level_class(status),
+                "current": p == current,
+            })
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn select_project(path: String, project: State<'_, Project>) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    // Only switch to a real manny project root, never an arbitrary path from the page.
+    if manny_core::config::find_root(&path).as_ref() != Some(&path) {
+        return Err(format!("{} is not a manny project", path.display()));
+    }
+    project.set_root(path);
+    Ok(())
+}
+
+/// Opens a folder picker, adds the chosen project to the explorer and switches to it.
+#[tauri::command]
+async fn add_project(
+    app: AppHandle,
+    project: State<'_, Project>,
+) -> Result<Option<String>, String> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Add a manny project")
+        .blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let dir = picked.into_path().map_err(|e| e.to_string())?;
+    let root = dashboard::add_project(&dir).map_err(|e| format!("{e:#}"))?;
+    project.set_root(root.clone());
+    Ok(Some(root.display().to_string()))
 }
 
 fn main() {
@@ -103,11 +173,18 @@ fn main() {
     let root = manny_core::config::find_root(&start).unwrap_or(start);
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Project {
-            root,
+            root: Mutex::new(root),
             shown: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![snapshot, promote])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            promote,
+            projects,
+            select_project,
+            add_project
+        ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show dashboard", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit manny", true, None::<&str>)?;

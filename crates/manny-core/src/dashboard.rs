@@ -369,6 +369,56 @@ body{{padding-bottom:24px}} section h2.section{{margin:0 0 8px}}</style></head><
     o
 }
 
+const PROJECTS_FILE: &str = "projects.json";
+
+fn saved_projects() -> Vec<std::path::PathBuf> {
+    events::manny_home()
+        .and_then(|d| std::fs::read_to_string(d.join(PROJECTS_FILE)).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// Adds the manny project containing `dir` to the explorer and returns its root.
+pub fn add_project(dir: &Path) -> Result<std::path::PathBuf> {
+    let dir = dir.canonicalize()?;
+    let root = config::find_root(&dir).ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} has no manny.toml (here or above). Run `manny init` there first.",
+            dir.display()
+        )
+    })?;
+    let mut saved = saved_projects();
+    if !saved.contains(&root) {
+        saved.push(root.clone());
+        let home = events::manny_home()
+            .ok_or_else(|| anyhow::anyhow!("cannot find the home directory"))?;
+        std::fs::create_dir_all(&home)?;
+        std::fs::write(
+            home.join(PROJECTS_FILE),
+            serde_json::to_string_pretty(&saved)?,
+        )?;
+    }
+    Ok(root)
+}
+
+/// Projects for the explorer: added in the app, seen in the event log, and `current`.
+/// Only folders that still hold a manny.toml, sorted by name.
+pub fn projects(current: &Path) -> Vec<std::path::PathBuf> {
+    let mut out: Vec<std::path::PathBuf> = vec![];
+    for p in saved_projects()
+        .into_iter()
+        .chain(events::projects())
+        .chain([current.to_path_buf()])
+    {
+        if p.join(config::FILE).is_file() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    let name = |p: &std::path::PathBuf| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    out.sort_by(|a, b| name(a).cmp(&name(b)).then(a.cmp(b)));
+    out
+}
+
 pub enum Promote {
     Protect(String),
     Block(String),
