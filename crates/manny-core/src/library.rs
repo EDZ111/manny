@@ -1,6 +1,6 @@
 //! The user's template library (~/.manny/templates/<name>.toml) and one-click project creation.
 
-use crate::config::{self, Config};
+use crate::config::{self, Config, GlobalImport};
 use crate::sync::BUILTIN_TEMPLATES;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -141,9 +141,73 @@ pub enum Target<'a> {
     Existing(&'a Path),
 }
 
-/// Creates a manny project from a template, syncs every agent file and adds it to the explorer.
+pub const BRIEF: &str = "docs/PROJECT.md";
+
+const BRIEF_STUB: &str = "# Project brief
+
+<!-- Agents read this first (AGENTS.md points here). Write it yourself, import an existing
+     document, or let `Brainstorm` help. Plain language beats detail. -->
+
+## What are we building?
+
+## Who is it for?
+
+## Goals
+
+## Non-goals
+
+## Constraints
+
+Tech stack, hosting, budget, deadlines, compliance.
+";
+
+/// The files a manny project needs. Never touches an existing file, except to add the secret-file
+/// lines to .gitignore. A README is only added to an empty folder.
+fn scaffold(root: &Path, was_empty: bool, name: &str) -> Result<()> {
+    let brief = root.join(BRIEF);
+    if !brief.exists() {
+        std::fs::create_dir_all(brief.parent().expect("BRIEF has a folder"))?;
+        std::fs::write(&brief, BRIEF_STUB)?;
+    }
+    let gitignore = root.join(".gitignore");
+    let current = std::fs::read_to_string(&gitignore).unwrap_or_default();
+    let missing: Vec<&str> = [".env", ".env.*", "!.env.example"]
+        .into_iter()
+        .filter(|l| !current.lines().any(|c| c.trim() == *l))
+        .collect();
+    if !missing.is_empty() {
+        let sep = if current.is_empty() || current.ends_with('\n') {
+            ""
+        } else {
+            "\n"
+        };
+        let block = format!("{sep}# Secrets (added by manny)\n{}\n", missing.join("\n"));
+        std::fs::write(&gitignore, current + &block)?;
+    }
+    if was_empty {
+        std::fs::write(
+            root.join("README.md"),
+            format!("# {name}\n\nSee [docs/PROJECT.md]({BRIEF}).\n"),
+        )?;
+    }
+    Ok(())
+}
+
+fn is_empty_dir(dir: &Path) -> Result<bool> {
+    // A fresh `git init` (or only dotfiles like .DS_Store) still counts as empty.
+    Ok(std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok())
+        .all(|e| e.file_name().to_string_lossy().starts_with('.')))
+}
+
+/// Creates a manny project from a template, scaffolds what it needs, records which global
+/// settings it imports (None: all), syncs every agent file and adds it to the explorer.
 /// Returns the project root.
-pub fn create_project(target: Target, template: &str) -> Result<PathBuf> {
+pub fn create_project(
+    target: Target,
+    template: &str,
+    import: Option<&GlobalImport>,
+) -> Result<PathBuf> {
     if crate::sync::template_names().iter().all(|t| t != template) {
         bail!("unknown template `{template}`");
     }
@@ -187,6 +251,64 @@ pub fn create_project(target: Target, template: &str) -> Result<PathBuf> {
             dir
         }
     };
-    crate::sync::init(&root, template)?;
+    let was_empty = is_empty_dir(&root)?;
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    scaffold(&root, was_empty, &name)?;
+
+    let mut doc: toml_edit::DocumentMut = crate::sync::template(&root, template)?.parse()?;
+    if doc.get("project").and_then(|p| p.get("brief")).is_none() {
+        doc["project"]["brief"] = toml_edit::value(BRIEF);
+    }
+    if let Some(pick) = import {
+        let table: toml_edit::DocumentMut =
+            toml::to_string(&std::collections::BTreeMap::from([("global", pick)]))?.parse()?;
+        doc["global"] = table["global"].clone();
+    }
+    std::fs::write(root.join(config::FILE), doc.to_string())?;
+    crate::sync::sync(&root, false)?;
     crate::dashboard::add_project(&root)
+}
+
+/// The project's brief: its path relative to the root (from [project] brief, else docs/PROJECT.md)
+/// and its text ("" if missing).
+pub fn read_brief(root: &Path) -> Result<(String, String)> {
+    let (cfg, _) = config::load(root)?;
+    let rel = if cfg.project.brief.is_empty() {
+        BRIEF.to_string()
+    } else {
+        cfg.project.brief
+    };
+    let text = std::fs::read_to_string(root.join(&rel)).unwrap_or_default();
+    Ok((rel, text))
+}
+
+/// Writes the brief. If manny.toml doesn't name one yet, records docs/PROJECT.md and syncs so
+/// AGENTS.md points agents to it.
+pub fn save_brief(root: &Path, text: &str) -> Result<String> {
+    let (cfg, _) = config::load(root)?;
+    let rel = if cfg.project.brief.is_empty() {
+        BRIEF.to_string()
+    } else {
+        cfg.project.brief.clone()
+    };
+    // The path comes from manny.toml; keep it inside the project.
+    if Path::new(&rel).is_absolute() || rel.split(['/', '\\']).any(|c| c == "..") {
+        bail!("[project] brief must be a path inside the project");
+    }
+    let path = root.join(&rel);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&path, text)?;
+    if cfg.project.brief.is_empty() {
+        let toml_path = root.join(config::FILE);
+        let mut doc: toml_edit::DocumentMut = std::fs::read_to_string(&toml_path)?.parse()?;
+        doc["project"]["brief"] = toml_edit::value(BRIEF);
+        std::fs::write(&toml_path, doc.to_string())?;
+        crate::sync::sync(root, false)?;
+    }
+    Ok(rel)
 }

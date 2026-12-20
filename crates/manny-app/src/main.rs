@@ -1,7 +1,7 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
 use manny_core::check::Level;
-use manny_core::config::{self, Config, Global};
+use manny_core::config::{self, Config, Global, GlobalImport};
 use manny_core::dashboard::{self, Promote};
 use manny_core::library::Target;
 use manny_core::settings::{self, Settings};
@@ -221,6 +221,7 @@ async fn create_project(
     template: String,
     path: String,
     name: Option<String>,
+    import: Option<GlobalImport>,
     project: State<'_, Project>,
 ) -> Result<Value, String> {
     let path = PathBuf::from(path);
@@ -231,13 +232,49 @@ async fn create_project(
         },
         None => Target::Existing(&path),
     };
-    let root = manny_core::library::create_project(target, &template).map_err(err)?;
+    let root =
+        manny_core::library::create_project(target, &template, import.as_ref()).map_err(err)?;
     let (cfg, _) = config::load(&root).map_err(err)?;
     project.set_root(root.clone());
     Ok(serde_json::json!({
         "path": root.display().to_string(),
         "gemini_install": manny_core::sync::gemini_install_commands(&cfg),
     }))
+}
+
+/// The current project's brief: `{ path, text }`.
+#[tauri::command]
+async fn read_brief(project: State<'_, Project>) -> Result<Value, String> {
+    let (path, text) = manny_core::library::read_brief(&project.root()).map_err(err)?;
+    Ok(serde_json::json!({ "path": path, "text": text }))
+}
+
+#[tauri::command]
+async fn save_brief(text: String, project: State<'_, Project>) -> Result<String, String> {
+    manny_core::library::save_brief(&project.root(), &text).map_err(err)
+}
+
+/// Picks a Markdown or text file and returns its text for the brief editor (not saved yet).
+#[tauri::command]
+async fn import_brief(app: AppHandle) -> Result<Option<String>, String> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Import a project brief")
+        .add_filter("Markdown or text", &["md", "markdown", "txt"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    // shortcut: plain text only; converting .docx or PDF briefs would need a parser crate.
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    if bytes.len() > 1 << 20 {
+        return Err("that file is over 1 MiB; a brief should be a few pages".into());
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| "that file is not UTF-8 text".into())
 }
 
 /// Opens a folder picker, adds the chosen project to the explorer and switches to it.
@@ -288,7 +325,10 @@ fn main() {
             delete_template,
             save_global,
             pick_folder,
-            create_project
+            create_project,
+            read_brief,
+            save_brief,
+            import_brief
         ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show dashboard", true, None::<&str>)?;

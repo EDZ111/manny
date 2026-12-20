@@ -1,6 +1,8 @@
 // Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
 import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } from "./api";
 
+let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
+
 let globalRules: RuleSet = {
   rules: { advisory: ["Answer in English.", "Never commit secrets."] },
   paths: { protected: [".env", ".env.*"], create_only: [] },
@@ -158,6 +160,13 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       current = path;
       return { path, gemini_install: [] };
     }
+    case "read_brief":
+      return { path: "docs/PROJECT.md", text: brief };
+    case "save_brief":
+      brief = String(args.text);
+      return "docs/PROJECT.md";
+    case "import_brief":
+      return "# Imported brief\n\n(Browser preview: the desktop app opens a file picker here.)\n";
     case "promote":
       return `${String(args.value)} would be enforced (browser preview: nothing was changed)`;
     default:

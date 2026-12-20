@@ -203,6 +203,13 @@ fn render_agents_md(cfg: &Config) -> String {
     if !cfg.project.description.is_empty() {
         let _ = write!(s, "\n{}\n", cfg.project.description);
     }
+    if !cfg.project.brief.is_empty() {
+        let _ = write!(
+            s,
+            "\nRead `{}` first: it says what this project is, who it is for and why.\n",
+            cfg.project.brief
+        );
+    }
     let section = |s: &mut String, title: &str, intro: &str, items: &[String], code: bool| {
         if items.is_empty() {
             return;
