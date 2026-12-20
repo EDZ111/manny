@@ -1,7 +1,9 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
 use manny_core::check::Level;
+use manny_core::config::{self, Config, Global};
 use manny_core::dashboard::{self, Promote};
+use manny_core::library::Target;
 use manny_core::settings::{self, Settings};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -168,6 +170,76 @@ async fn save_settings(settings: Settings) -> Result<Settings, String> {
     settings::save(&settings).map_err(|e| format!("{e:#}"))
 }
 
+fn err(e: anyhow::Error) -> String {
+    format!("{e:#}")
+}
+
+/// Templates (built-in and the user's) and the global rules merged into every project.
+#[tauri::command]
+async fn library() -> Result<Value, String> {
+    let (global, _) = config::load_global().map_err(err)?;
+    Ok(serde_json::json!({
+        "templates": manny_core::library::templates().map_err(err)?,
+        "global": global,
+        "global_path": config::global_path().map(|p| p.display().to_string()),
+    }))
+}
+
+#[tauri::command]
+async fn save_template(name: String, config: Config) -> Result<(), String> {
+    manny_core::library::save_template(&name, &config).map_err(err)
+}
+
+#[tauri::command]
+async fn delete_template(name: String) -> Result<(), String> {
+    manny_core::library::delete_template(&name).map_err(err)
+}
+
+/// Saves global.toml. Projects pick it up on their next `manny sync` (the dashboard flags them).
+#[tauri::command]
+async fn save_global(global: Global) -> Result<(), String> {
+    config::save_global(&global).map_err(err)
+}
+
+#[tauri::command]
+async fn pick_folder(app: AppHandle, title: String) -> Result<Option<String>, String> {
+    let Some(picked) = app.dialog().file().set_title(title).blocking_pick_folder() else {
+        return Ok(None);
+    };
+    Ok(Some(
+        picked
+            .into_path()
+            .map_err(|e| e.to_string())?
+            .display()
+            .to_string(),
+    ))
+}
+
+/// One click: a new folder (`name` set) or an existing one, from a template; then opens it.
+#[tauri::command]
+async fn create_project(
+    template: String,
+    path: String,
+    name: Option<String>,
+    project: State<'_, Project>,
+) -> Result<Value, String> {
+    let path = PathBuf::from(path);
+    let target = match name.as_deref() {
+        Some(name) => Target::New {
+            parent: &path,
+            name,
+        },
+        None => Target::Existing(&path),
+    };
+    let root = manny_core::library::create_project(target, &template).map_err(err)?;
+    let (cfg, _) = config::load(&root).map_err(err)?;
+    project.set_root(root.clone());
+    Ok(serde_json::json!({
+        "path": root.display().to_string(),
+        "gemini_install": manny_core::sync::gemini_install_commands(&cfg),
+    }))
+}
+
 /// Opens a folder picker, adds the chosen project to the explorer and switches to it.
 #[tauri::command]
 async fn add_project(
@@ -210,7 +282,13 @@ fn main() {
             add_project,
             remove_project,
             get_settings,
-            save_settings
+            save_settings,
+            library,
+            save_template,
+            delete_template,
+            save_global,
+            pick_folder,
+            create_project
         ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show dashboard", true, None::<&str>)?;

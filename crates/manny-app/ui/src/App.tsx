@@ -8,13 +8,18 @@ import {
   selectProject,
   snapshot,
   type ManEvent,
+  type Created,
   type ProjectEntry,
   type PromoteKind,
   type Snapshot,
 } from "./api";
+import { LibraryView } from "./Library";
+import { NewProjectView } from "./NewProject";
 import { SettingsView } from "./Settings";
 
 type Tab = "health" | "map" | "timeline";
+/** What the main area shows: the selected project, or one of the sidebar pages. */
+type View = "project" | "new" | "library" | "settings";
 type Notice = { ok: boolean; text: string } | null;
 type Promote = (kind: PromoteKind, value: string) => void;
 
@@ -36,7 +41,8 @@ export function App() {
   const [tab, setTab] = useState<Tab>("health");
   const [notice, setNotice] = useState<Notice>(null);
   const [list, setList] = useState<ProjectEntry[]>([]);
-  const [showSettings, setShowSettings] = useState(false);
+  const [view, setView] = useState<View>("project");
+  const [newTemplate, setNewTemplate] = useState<string | undefined>();
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +74,7 @@ export function App() {
 
   const switchTo = async (path: string | null) => {
     if (!path) return;
-    setShowSettings(false);
+    setView("project");
     setNotice(null);
     setSnap(null);
     load();
@@ -92,6 +98,17 @@ export function App() {
     }
   };
 
+  const onCreated = (c: Created) => {
+    switchTo(c.path);
+    if (c.gemini_install.length)
+      setNotice({ ok: true, text: `Created. Gemini installs extensions per user; run: ${c.gemini_install.join(" && ")}` });
+  };
+
+  const openNew = (template?: string) => {
+    setNewTemplate(template);
+    setView("new");
+  };
+
   const onRemove = async (path: string) => {
     await removeProject(path);
     loadList();
@@ -113,12 +130,19 @@ export function App() {
         list={list}
         onSelect={onSelect}
         onAdd={onAdd}
-        settingsOpen={showSettings}
-        onSettings={() => setShowSettings(true)}
+        view={view}
+        onNew={() => openNew()}
+        onView={setView}
       />
-      {showSettings ? (
+      {view !== "project" ? (
         <div className="content">
-          <SettingsView list={list} onRemove={onRemove} />
+          {view === "settings" ? (
+            <SettingsView list={list} onRemove={onRemove} />
+          ) : view === "library" ? (
+            <LibraryView onNewProject={openNew} />
+          ) : (
+            <NewProjectView key={newTemplate} initialTemplate={newTemplate} onCreated={onCreated} />
+          )}
         </div>
       ) : (
       <div className="content">
@@ -169,15 +193,27 @@ function Explorer({
   list,
   onSelect,
   onAdd,
-  settingsOpen,
-  onSettings,
+  view,
+  onNew,
+  onView,
 }: {
   list: ProjectEntry[];
   onSelect: (path: string) => void;
   onAdd: () => void;
-  settingsOpen: boolean;
-  onSettings: () => void;
+  view: View;
+  onNew: () => void;
+  onView: (v: View) => void;
 }) {
+  const settingsOpen = view !== "project";
+  const page = (v: View, label: React.ReactNode, className = "") => (
+    <button
+      className={`project ${className} ${view === v ? "active" : ""}`}
+      aria-current={view === v ? "page" : undefined}
+      onClick={() => onView(v)}
+    >
+      {label}
+    </button>
+  );
   return (
     <aside className="sidebar" aria-label="Projects">
       <h2 className="sidebar-title">Projects</h2>
@@ -197,16 +233,14 @@ function Explorer({
           </li>
         ))}
       </ul>
-      <button className="add-project" onClick={onAdd}>
-        + Add project…
+      <button className={`add-project ${view === "new" ? "active" : ""}`} onClick={onNew}>
+        + New project
       </button>
-      <button
-        className={`project settings-link ${settingsOpen ? "active" : ""}`}
-        aria-current={settingsOpen ? "page" : undefined}
-        onClick={onSettings}
-      >
-        <span aria-hidden="true">⚙</span> Settings
+      <button className="project open-project" onClick={onAdd}>
+        Open existing…
       </button>
+      {page("library", <><span aria-hidden="true">📚</span> Library</>, "settings-link")}
+      {page("settings", <><span aria-hidden="true">⚙</span> Settings</>)}
     </aside>
   );
 }

@@ -138,6 +138,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 println!("wrote {f}");
             }
             println!("updated manny.lock");
+            let (cfg, _) = manny_core::config::load(&here)?;
+            for cmd in manny_core::sync::gemini_install_commands(&cfg) {
+                println!("Gemini extensions install per user; run: {cmd}");
+            }
         }
         Cmd::Check { path, setup } => return Ok(report(&check(&path, setup)?)),
         Cmd::Hook { agent } => return Ok(hook(&agent)),

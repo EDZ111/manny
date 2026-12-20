@@ -1,5 +1,22 @@
 // Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
-import type { Level, ProjectEntry, Settings, Snapshot } from "./api";
+import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } from "./api";
+
+let globalRules: RuleSet = {
+  rules: { advisory: ["Answer in English.", "Never commit secrets."] },
+  paths: { protected: [".env", ".env.*"], create_only: [] },
+  commands: { blocked: ["git push --force"], verify: [] },
+  mcp: { docs: { url: "https://docs.example.com/mcp", bearer_token_env: "DOCS_TOKEN" } },
+  plugins: { claude: ["code-review@anthropic"], marketplaces: { anthropic: "anthropics/claude-code-plugins" }, gemini: [] },
+};
+
+const tpl = (description: string, verify: string[]): ProjectConfig => ({
+  project: { name: "", description },
+  agents: { claude: true, codex: true, gemini: true },
+  rules: { advisory: ["Keep changes small and focused on the task.", "Run the verify commands before saying you are done."] },
+  paths: { protected: ["manny.toml", "manny.lock", "AGENTS.md", ".mcp.json", ".env"], create_only: [] },
+  commands: { blocked: ["git push --force", "rm -rf /"], verify },
+  plugins: { claude: [], gemini: [] },
+});
 
 let settings: Settings = { llm: "", llm_model: "", llm_url: "", packs_url: "" };
 
@@ -117,6 +134,30 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
     case "save_settings":
       settings = { ...(args.settings as Settings) };
       return settings;
+    case "library":
+      return {
+        global_path: "/Users/dev/.manny/global.toml",
+        global: globalRules,
+        templates: [
+          { name: "default", builtin: true, config: tpl("Default", []) },
+          { name: "rust-cli", builtin: true, config: tpl("Rust CLI", ["cargo test", "cargo clippy -- -D warnings"]) },
+          { name: "web-app", builtin: false, config: { ...tpl("Next.js app", ["npm test"]), mcp: { playwright: { command: "npx", args: ["-y", "@playwright/mcp"] } } } },
+        ],
+      };
+    case "save_global":
+      globalRules = args.global as RuleSet;
+      return null;
+    case "save_template":
+    case "delete_template":
+      return null;
+    case "pick_folder":
+      return "/Users/dev/code";
+    case "create_project": {
+      const path = args.name ? `${args.path}/${args.name}` : String(args.path);
+      projectList.push({ path, status: "ok" });
+      current = path;
+      return { path, gemini_install: [] };
+    }
     case "promote":
       return `${String(args.value)} would be enforced (browser preview: nothing was changed)`;
     default:

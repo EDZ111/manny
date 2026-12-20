@@ -21,7 +21,7 @@ advisory = [
 # Agents must not edit these.
 protected = [
   "manny.toml", "manny.lock", "AGENTS.md", "CLAUDE.md",
-  ".claude/**", ".codex/**", ".gemini/**",
+  ".claude/**", ".codex/**", ".gemini/**", ".mcp.json",
   ".env", ".env.*",
 ]
 # Agents may add new files here but never change existing ones.

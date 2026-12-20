@@ -51,3 +51,31 @@ export const removeProject = (path: string) => invoke<void>("remove_project", { 
 export const getSettings = () => invoke<SettingsInfo>("get_settings");
 /** Resolves to the settings as saved (trimmed); rejects with a validation message. */
 export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });
+
+// Template library and one-click projects.
+export interface McpServer { command?: string; args?: string[]; env?: string[]; url?: string; bearer_token_env?: string }
+export interface Plugins { claude: string[]; marketplaces?: Record<string, string>; gemini: string[] }
+/** The shared, project-independent part of manny.toml (also the shape of ~/.manny/global.toml). */
+export interface RuleSet {
+  rules: { advisory: string[] };
+  paths: { protected: string[]; create_only: string[] };
+  commands: { blocked: string[]; verify: string[] };
+  mcp?: Record<string, McpServer>;
+  plugins: Plugins;
+}
+export interface ProjectConfig extends RuleSet {
+  project: { name: string; description: string };
+  agents: { claude: boolean; codex: boolean; gemini: boolean };
+}
+export interface Template { name: string; builtin: boolean; config: ProjectConfig }
+export interface Library { templates: Template[]; global: RuleSet; global_path: string | null }
+export interface Created { path: string; gemini_install: string[] }
+
+export const library = () => invoke<Library>("library");
+export const saveTemplate = (name: string, config: ProjectConfig) => invoke<void>("save_template", { name, config });
+export const deleteTemplate = (name: string) => invoke<void>("delete_template", { name });
+export const saveGlobal = (global: RuleSet) => invoke<void>("save_global", { global });
+export const pickFolder = (title: string) => invoke<string | null>("pick_folder", { title });
+/** `name` set: create `path/name` (with git init). Unset: set up the existing folder `path`. */
+export const createProject = (template: string, path: string, name?: string) =>
+  invoke<Created>("create_project", { template, path, name: name ?? null });

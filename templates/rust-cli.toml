@@ -21,7 +21,7 @@ advisory = [
 [paths]
 protected = [
   "manny.toml", "manny.lock", "AGENTS.md", "CLAUDE.md",
-  ".claude/**", ".codex/**", ".gemini/**",
+  ".claude/**", ".codex/**", ".gemini/**", ".mcp.json",
   ".env", ".env.*",
 ]
 create_only = []

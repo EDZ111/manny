@@ -99,6 +99,28 @@ A structured, BYO-LLM interview for new projects that compiles architectural dec
 ### E. Project Templating (`init`)
 * Define reusable stack templates (e.g., `rust-cli`, `nextjs-pnpm`, `python-api`) containing canonical `manny.toml` rules, `AGENTS.md` sections, and shared Agent Skills.
 * Scaffold a fully aligned, hook-wired repo in one command.
+* **Library** (dashboard sidebar): built-in templates plus your own in `~/.manny/templates/<name>.toml`, edited with forms (duplicate a built-in to change it). **+ New project** creates a folder (with `git init`) or sets up an existing one from a template, syncs every agent and opens it. `manny init --template <name>` uses the same library.
+* **Global rules** in `~/.manny/global.toml` (Library → Global) are merged into every project on each `manny sync`: advisory rules, protected paths, blocked and verify commands, MCP servers and plugins. Editing it marks projects out of sync until they are synced. Because it lives on your machine, teammates without the same file get only the project's own `manny.toml`.
+* **MCP servers and plugins** in `manny.toml` (or `global.toml`):
+
+  ```toml
+  [mcp.github]                 # a local command
+  command = "npx"
+  args = ["-y", "@modelcontextprotocol/server-github"]
+  env = ["GITHUB_TOKEN"]       # names only; agents read the values at run time
+
+  [mcp.docs]                   # a remote server (streamable HTTP)
+  url = "https://docs.example.com/mcp"
+  bearer_token_env = "DOCS_TOKEN"
+
+  [plugins]
+  claude = ["code-review@team"]                  # enabled in .claude/settings.json
+  gemini = ["https://github.com/org/extension"]  # Gemini installs per user; manny prints the command
+  [plugins.marketplaces]
+  team = "acme/claude-plugins"                   # GitHub owner/repo or a git URL
+  ```
+
+  `manny sync` writes them to `.mcp.json` (Claude Code), `[mcp_servers]` in `.codex/config.toml` and `mcpServers` in `.gemini/settings.json`. Secret values are never stored: only environment variable names, expanded by each agent as `${NAME}`. Claude Code and Codex only load project MCP servers and plugins after you trust the folder.
 
 ### F. Desktop Dashboard (`manny ui`)
 * **Tray Status Badge:** Live green/amber/red status in the system tray.
