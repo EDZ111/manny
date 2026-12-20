@@ -208,3 +208,23 @@ plugins = ["review@team"]    # Claude plugins and Gemini extensions
 ```
 
 With no `[global]` table a project takes everything from global.toml.
+
+### Brainstorm and diagrams
+
+The app's **Brainstorm** tab is a chat with your own LLM (claude, codex, gemini or an HTTP
+endpoint, as in Settings), seeded with docs/PROJECT.md. CLIs run in an empty folder: the LLM
+sees only the brief and the chat, and changes nothing. **Propose architecture** drafts:
+
+- ARCHITECTURE.md and rules, paths and commands for manny.toml;
+- a system map: a [floorplan](https://github.com/haydenschmitty/floorplan) blueprint in
+  `docs/diagrams/plan.json` and `architecture.json`;
+- a database diagram: Mermaid in `docs/diagrams/database.mmd`.
+
+You edit or untick anything, then Apply. manny writes only what you kept and draws the map
+(Node.js 18+ needed). If floorplan rejects the blueprint, the LLM gets one try to fix it. The
+**Diagrams** tab shows the map in an isolated frame with no network access, and the database
+diagram. Edit the files in docs/diagrams and press Redraw. floorplan's output, `floorplan/`, keeps
+itself out of git.
+
+floorplan is vendored in `vendor/floorplan` (MIT, with elkjs under EPL-2.0 and the fonts under the
+SIL OFL); see `vendor/floorplan/VENDORED.md`.

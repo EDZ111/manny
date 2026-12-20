@@ -13,12 +13,14 @@ import {
   type PromoteKind,
   type Snapshot,
 } from "./api";
+import { BrainstormView } from "./Brainstorm";
 import { BriefView } from "./Brief";
+import { DiagramsView } from "./Diagrams";
 import { LibraryView } from "./Library";
 import { NewProjectView } from "./NewProject";
 import { SettingsView } from "./Settings";
 
-type Tab = "brief" | "health" | "map" | "timeline";
+type Tab = "brief" | "brainstorm" | "diagrams" | "health" | "map" | "timeline";
 /** What the main area shows: the selected project, or one of the sidebar pages. */
 type View = "project" | "new" | "library" | "settings";
 type Notice = { ok: boolean; text: string } | null;
@@ -160,6 +162,8 @@ export function App() {
           {(
             [
               ["brief", "Brief"],
+              ["brainstorm", "Brainstorm"],
+              ["diagrams", "Diagrams"],
               ["health", "Health & Readiness"],
               ["map", "Rule & Config Map"],
               ["timeline", "Violation Timeline"],
@@ -180,6 +184,10 @@ export function App() {
             </div>
           ) : !snap ? null : tab === "brief" ? (
             <BriefView root={snap.root} />
+          ) : tab === "brainstorm" ? (
+            <BrainstormView root={snap.root} onDiagrams={() => setTab("diagrams")} />
+          ) : tab === "diagrams" ? (
+            <DiagramsView root={snap.root} />
           ) : tab === "health" ? (
             <HealthView snap={snap} />
           ) : tab === "map" ? (

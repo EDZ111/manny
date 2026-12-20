@@ -1,5 +1,6 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
+use manny_core::brainstorm::{self, Msg, Plan};
 use manny_core::check::Level;
 use manny_core::config::{self, Config, Global, GlobalImport};
 use manny_core::dashboard::{self, Promote};
@@ -297,7 +298,172 @@ async fn add_project(
     Ok(Some(root.display().to_string()))
 }
 
+/// Runs blocking work (LLM calls, floorplan) off the async runtime.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+fn llm(name: &str) -> anyhow::Result<manny_core::llm::Llm> {
+    manny_core::llm::Llm::from_name(name)
+}
+
+/// The vendored floorplan engine: bundled as a resource; the source tree in debug builds.
+fn engine(app: &AppHandle) -> PathBuf {
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/floorplan");
+    if cfg!(debug_assertions) && dev.is_dir() {
+        return dev;
+    }
+    app.path()
+        .resource_dir()
+        .map(|d| d.join("floorplan"))
+        .unwrap_or(dev)
+}
+
+/// One brainstorm turn: the LLM's reply to the last user message.
+#[tauri::command]
+async fn brainstorm_chat(
+    llm_name: String,
+    history: Vec<Msg>,
+    project: State<'_, Project>,
+) -> Result<String, String> {
+    let root = project.root();
+    blocking(move || brainstorm::chat(&root, &llm(&llm_name)?, &history)).await
+}
+
+#[tauri::command]
+async fn brainstorm_propose(
+    llm_name: String,
+    history: Vec<Msg>,
+    project: State<'_, Project>,
+) -> Result<Plan, String> {
+    let root = project.root();
+    blocking(move || brainstorm::propose(&root, &llm(&llm_name)?, &history)).await
+}
+
+/// Draws the blueprint. If floorplan rejects it and `llm_name` is given, the LLM gets one try to
+/// fix it. Returns floorplan's report when the map could not be drawn.
+fn draw_or_repair(
+    root: &std::path::Path,
+    engine: &std::path::Path,
+    llm_name: Option<&str>,
+) -> anyhow::Result<Option<String>> {
+    let Err(e) = brainstorm::draw(root, engine) else {
+        return Ok(None);
+    };
+    let report = format!("{e:#}");
+    let Some(name) = llm_name else {
+        return Ok(Some(report));
+    };
+    Ok(brainstorm::repair(root, engine, &llm(name)?, &report)
+        .err()
+        .map(|e| format!("{e:#}")))
+}
+
+/// Writes the parts of the proposal the user accepted, syncs, and draws the diagrams.
+#[tauri::command]
+async fn brainstorm_apply(
+    plan: Plan,
+    llm_name: String,
+    app: AppHandle,
+    project: State<'_, Project>,
+) -> Result<Value, String> {
+    let root = project.root();
+    let engine = engine(&app);
+    blocking(move || {
+        let wrote = brainstorm::apply(&root, &plan)?;
+        manny_core::sync::sync(&root, false)?;
+        let draw_error = if plan.plan.is_object() && plan.architecture.is_object() {
+            draw_or_repair(&root, &engine, Some(&llm_name))?
+        } else {
+            None
+        };
+        Ok(serde_json::json!({ "wrote": wrote, "draw_error": draw_error }))
+    })
+    .await
+}
+
+/// What the Diagrams tab shows.
+#[tauri::command]
+async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
+    let root = project.root();
+    let modified = |rel: &str| {
+        std::fs::metadata(root.join(rel))
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+    };
+    Ok(serde_json::json!({
+        "blueprint": root.join(brainstorm::PLAN_FILE).is_file(),
+        "map": modified(brainstorm::MAP_FILE),
+        "database": std::fs::read_to_string(root.join(brainstorm::DATABASE_FILE)).unwrap_or_default(),
+    }))
+}
+
+/// Redraws the map after hand edits to docs/diagrams; with `llm_name`, the LLM may fix rejects.
+#[tauri::command]
+async fn draw_diagrams(
+    llm_name: Option<String>,
+    app: AppHandle,
+    project: State<'_, Project>,
+) -> Result<Option<String>, String> {
+    let root = project.root();
+    let engine = engine(&app);
+    blocking(move || draw_or_repair(&root, &engine, llm_name.as_deref())).await
+}
+
+/// Serves the current project's floorplan map to the Diagrams tab's iframe, on its own origin and
+/// with a CSP that lets its inline scripts run but blocks every network request.
+fn serve_map(app: &AppHandle) -> tauri::http::Response<Vec<u8>> {
+    let root = app.state::<Project>().root();
+    let builder = tauri::http::Response::builder();
+    match std::fs::read(root.join(brainstorm::MAP_FILE)) {
+        Ok(html) => builder
+            .header("Content-Type", "text/html; charset=utf-8")
+            .header(
+                "Content-Security-Policy",
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
+                 img-src data: blob:; font-src data:",
+            )
+            .body(html),
+        Err(_) => builder.status(404).body(b"No map drawn yet.".to_vec()),
+    }
+    .expect("a valid response")
+}
+
+/// Apps started from Finder or a desktop launcher get a bare PATH, without Homebrew, nvm or
+/// ~/.local/bin, so `node`, `claude`, `codex` and `gemini` aren't found. Take the login shell's.
+#[cfg(unix)]
+fn use_login_shell_path() {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let out = std::process::Command::new(shell)
+            .args(["-ilc", "printf '\n__MANNY_PATH__%s\n' \"$PATH\""])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output();
+        let _ = tx.send(out);
+    });
+    // A slow or broken shell profile must not hold up the app.
+    if let Ok(Ok(out)) = rx.recv_timeout(std::time::Duration::from_secs(3)) {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if let Some(path) = text.lines().find_map(|l| l.strip_prefix("__MANNY_PATH__")) {
+            if !path.is_empty() {
+                std::env::set_var("PATH", path);
+            }
+        }
+    }
+}
+
 fn main() {
+    #[cfg(unix)]
+    use_login_shell_path();
     let start = std::env::args()
         .nth(1)
         .map(PathBuf::from)
@@ -307,6 +473,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("floorplan", |ctx, _req| serve_map(ctx.app_handle()))
         .manage(Project {
             root: Mutex::new(root),
             shown: Mutex::new(None),
@@ -328,7 +495,12 @@ fn main() {
             create_project,
             read_brief,
             save_brief,
-            import_brief
+            import_brief,
+            brainstorm_chat,
+            brainstorm_propose,
+            brainstorm_apply,
+            diagrams,
+            draw_diagrams
         ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show dashboard", true, None::<&str>)?;

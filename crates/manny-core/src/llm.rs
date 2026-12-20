@@ -51,8 +51,11 @@ impl Llm {
                     _ => vec!["-p", prompt],
                 };
                 // Run in an empty directory so the agent can't touch the project or load its files as context.
+                // One folder per call: the app runs several at once (brainstorm, health).
+                static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let sandbox =
-                    std::env::temp_dir().join(format!("manny-llm-{}", std::process::id()));
+                    std::env::temp_dir().join(format!("manny-llm-{}-{n}", std::process::id()));
                 std::fs::create_dir_all(&sandbox)?;
                 let out = Command::new(bin).args(&args).current_dir(&sandbox).output();
                 let _ = std::fs::remove_dir_all(&sandbox);
