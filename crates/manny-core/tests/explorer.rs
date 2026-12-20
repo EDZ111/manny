@@ -1,5 +1,5 @@
 //! One test per binary: it sets MANNY_HOME for the whole process.
-use manny_core::dashboard::{add_project, projects};
+use manny_core::dashboard::{add_project, projects, remove_project};
 use manny_core::{events, sync};
 use serde_json::json;
 use std::fs;
@@ -38,7 +38,16 @@ fn explorer_lists_added_logged_and_current_projects() {
 
     assert_eq!(
         projects(&beta),
-        [alpha, beta],
+        [alpha.clone(), beta.clone()],
         "deduped, sorted by name, case-insensitive"
     );
+
+    // Removing hides a project even though it is in the event log; the current one always shows.
+    remove_project(&alpha).unwrap();
+    remove_project(&beta).unwrap();
+    assert_eq!(projects(&gone), Vec::<PathBuf>::new());
+    assert_eq!(projects(&beta), std::slice::from_ref(&beta));
+    // Adding it again brings it back.
+    add_project(&alpha).unwrap();
+    assert_eq!(projects(&gone), [alpha]);
 }

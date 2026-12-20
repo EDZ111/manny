@@ -8,5 +8,6 @@ pub mod events;
 pub mod health;
 pub mod llm;
 pub mod policy;
+pub mod settings;
 pub mod sync;
 pub mod verify;

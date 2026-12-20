@@ -3,6 +3,7 @@ import mascot from "../../../../assets/mascot-128.png";
 import {
   addProject,
   projects,
+  removeProject,
   promote,
   selectProject,
   snapshot,
@@ -11,6 +12,7 @@ import {
   type PromoteKind,
   type Snapshot,
 } from "./api";
+import { SettingsView } from "./Settings";
 
 type Tab = "health" | "map" | "timeline";
 type Notice = { ok: boolean; text: string } | null;
@@ -34,6 +36,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>("health");
   const [notice, setNotice] = useState<Notice>(null);
   const [list, setList] = useState<ProjectEntry[]>([]);
+  const [showSettings, setShowSettings] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +68,7 @@ export function App() {
 
   const switchTo = async (path: string | null) => {
     if (!path) return;
+    setShowSettings(false);
     setNotice(null);
     setSnap(null);
     load();
@@ -88,6 +92,11 @@ export function App() {
     }
   };
 
+  const onRemove = async (path: string) => {
+    await removeProject(path);
+    loadList();
+  };
+
   const doPromote: Promote = async (kind, value) => {
     try {
       setNotice({ ok: true, text: await promote(kind, value) });
@@ -100,7 +109,18 @@ export function App() {
   const level = error ? "error" : (snap?.status ?? "ok");
   return (
     <div className="layout">
-      <Explorer list={list} onSelect={onSelect} onAdd={onAdd} />
+      <Explorer
+        list={list}
+        onSelect={onSelect}
+        onAdd={onAdd}
+        settingsOpen={showSettings}
+        onSettings={() => setShowSettings(true)}
+      />
+      {showSettings ? (
+        <div className="content">
+          <SettingsView list={list} onRemove={onRemove} />
+        </div>
+      ) : (
       <div className="content">
         <header>
           <img className="mascot" src={mascot} alt="manny the chef manatee" />
@@ -140,6 +160,7 @@ export function App() {
           )}
         </main>
       </div>
+      )}
     </div>
   );
 }
@@ -148,10 +169,14 @@ function Explorer({
   list,
   onSelect,
   onAdd,
+  settingsOpen,
+  onSettings,
 }: {
   list: ProjectEntry[];
   onSelect: (path: string) => void;
   onAdd: () => void;
+  settingsOpen: boolean;
+  onSettings: () => void;
 }) {
   return (
     <aside className="sidebar" aria-label="Projects">
@@ -161,9 +186,9 @@ function Explorer({
         {list.map((p) => (
           <li key={p.path}>
             <button
-              className={`project ${p.current ? "active" : ""}`}
+              className={`project ${p.current && !settingsOpen ? "active" : ""}`}
               title={p.path}
-              aria-current={p.current ? "page" : undefined}
+              aria-current={p.current && !settingsOpen ? "page" : undefined}
               onClick={() => onSelect(p.path)}
             >
               <span className={`dot ${p.status}`} aria-label={p.status} />
@@ -174,6 +199,13 @@ function Explorer({
       </ul>
       <button className="add-project" onClick={onAdd}>
         + Add project…
+      </button>
+      <button
+        className={`project settings-link ${settingsOpen ? "active" : ""}`}
+        aria-current={settingsOpen ? "page" : undefined}
+        onClick={onSettings}
+      >
+        <span aria-hidden="true">⚙</span> Settings
       </button>
     </aside>
   );

@@ -36,6 +36,9 @@ export interface Snapshot {
   events: ManEvent[];
 }
 export interface ProjectEntry { path: string; name: string; status: Level; current: boolean }
+/** Global defaults in ~/.manny/config.toml; empty means not set. */
+export interface Settings { llm: string; llm_model: string; llm_url: string; packs_url: string }
+export interface SettingsInfo { settings: Settings; llms: string[]; default_llm_url: string; default_packs_url: string }
 export type PromoteKind = "protect" | "block";
 
 export const snapshot = () => invoke<Snapshot>("snapshot");
@@ -44,3 +47,7 @@ export const projects = () => invoke<ProjectEntry[]>("projects");
 export const selectProject = (path: string) => invoke<void>("select_project", { path });
 /** Opens a folder picker; resolves to the added project's path, or null if cancelled. */
 export const addProject = () => invoke<string | null>("add_project");
+export const removeProject = (path: string) => invoke<void>("remove_project", { path });
+export const getSettings = () => invoke<SettingsInfo>("get_settings");
+/** Resolves to the settings as saved (trimmed); rejects with a validation message. */
+export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });

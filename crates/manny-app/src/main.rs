@@ -2,6 +2,7 @@
 
 use manny_core::check::Level;
 use manny_core::dashboard::{self, Promote};
+use manny_core::settings::{self, Settings};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -144,6 +145,29 @@ async fn select_project(path: String, project: State<'_, Project>) -> Result<(),
     Ok(())
 }
 
+/// Removes a project from the explorer list; its files are not touched.
+#[tauri::command]
+async fn remove_project(path: String) -> Result<(), String> {
+    dashboard::remove_project(&PathBuf::from(path)).map_err(|e| format!("{e:#}"))
+}
+
+/// Global settings, plus the defaults used when a value is empty.
+#[tauri::command]
+async fn get_settings() -> Result<Value, String> {
+    let s = settings::load().map_err(|e| format!("{e:#}"))?;
+    Ok(serde_json::json!({
+        "settings": s,
+        "llms": manny_core::llm::NAMES,
+        "default_llm_url": manny_core::llm::DEFAULT_URL,
+        "default_packs_url": settings::DEFAULT_PACKS_URL,
+    }))
+}
+
+#[tauri::command]
+async fn save_settings(settings: Settings) -> Result<Settings, String> {
+    settings::save(&settings).map_err(|e| format!("{e:#}"))
+}
+
 /// Opens a folder picker, adds the chosen project to the explorer and switches to it.
 #[tauri::command]
 async fn add_project(
@@ -183,7 +207,10 @@ fn main() {
             promote,
             projects,
             select_project,
-            add_project
+            add_project,
+            remove_project,
+            get_settings,
+            save_settings
         ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show dashboard", true, None::<&str>)?;

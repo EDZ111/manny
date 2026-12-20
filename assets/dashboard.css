@@ -101,3 +101,13 @@ button:hover { background: var(--navy); color: #fff; }
 .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.error { background: var(--error); }
 .add-project { margin-top: 8px; border-style: dashed; }
+.settings-link { margin-top: auto; }
+.settings { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+.settings h2 + p { margin-top: -6px; }
+.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.settings input, .settings select {
+  font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+}
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rows .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

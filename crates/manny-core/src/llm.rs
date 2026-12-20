@@ -1,5 +1,6 @@
 //! Bring-your-own LLM: the user's local agent CLI, or any OpenAI-compatible HTTP endpoint (Ollama included).
 
+use crate::settings;
 use anyhow::{bail, Context, Result};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -18,19 +19,23 @@ pub enum Llm {
 }
 
 pub const NAMES: &[&str] = &["claude", "codex", "gemini", "http"];
+pub const DEFAULT_URL: &str = "http://localhost:11434/v1";
 
 impl Llm {
-    /// `http` reads MANNY_LLM_URL (default: local Ollama), MANNY_LLM_MODEL and MANNY_LLM_API_KEY.
+    /// `http` reads MANNY_LLM_URL (default: local Ollama), MANNY_LLM_MODEL and MANNY_LLM_API_KEY,
+    /// falling back to llm_url and llm_model in the global settings.
     pub fn from_name(name: &str) -> Result<Self> {
+        let s = crate::settings::load()?;
         Ok(match name {
             "claude" => Llm::Cli("claude"),
             "codex" => Llm::Cli("codex"),
             "gemini" => Llm::Cli("gemini"),
             "http" => Llm::Http {
-                url: std::env::var("MANNY_LLM_URL")
-                    .unwrap_or_else(|_| "http://localhost:11434/v1".into()),
-                model: std::env::var("MANNY_LLM_MODEL")
-                    .context("set MANNY_LLM_MODEL to use --llm http")?,
+                url: settings::env_or("MANNY_LLM_URL", &s.llm_url)
+                    .unwrap_or_else(|| DEFAULT_URL.into()),
+                model: settings::env_or("MANNY_LLM_MODEL", &s.llm_model).context(
+                    "set MANNY_LLM_MODEL or the model in manny's Settings to use --llm http",
+                )?,
                 key: std::env::var("MANNY_LLM_API_KEY").ok(),
             },
             other => bail!("unknown LLM `{other}`; use one of: {}", NAMES.join(", ")),

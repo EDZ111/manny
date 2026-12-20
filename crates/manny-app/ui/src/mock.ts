@@ -1,5 +1,7 @@
 // Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
-import type { Level, ProjectEntry, Snapshot } from "./api";
+import type { Level, ProjectEntry, Settings, Snapshot } from "./api";
+
+let settings: Settings = { llm: "", llm_model: "", llm_url: "", packs_url: "" };
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -102,6 +104,19 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       return null;
     case "add_project":
       throw "Adding projects needs the desktop app (browser preview uses sample data).";
+    case "remove_project":
+      projectList.splice(projectList.findIndex((p) => p.path === args.path), 1);
+      return null;
+    case "get_settings":
+      return {
+        settings,
+        llms: ["claude", "codex", "gemini", "http"],
+        default_llm_url: "http://localhost:11434/v1",
+        default_packs_url: "https://raw.githubusercontent.com/EDZ111/manny/main/packs",
+      };
+    case "save_settings":
+      settings = { ...(args.settings as Settings) };
+      return settings;
     case "promote":
       return `${String(args.value)} would be enforced (browser preview: nothing was changed)`;
     default:
