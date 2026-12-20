@@ -12,7 +12,7 @@
 
 ## Status
 
-**Phases 1 and 2 are working:** `manny init`, `sync`, `check [--setup]`, `hook` and `verify`. Phases 3 and 4 are not built yet.
+**Phases 1–3 are working:** `manny init`, `sync`, `check [--setup]`, `hook`, `verify`, `health [--deep]`, `update` and `brainstorm`. Phase 4 (dashboard) is not built yet.
 
 ```sh
 cargo install --path crates/manny-cli   # installs the `manny` binary (must be on PATH for hooks)
@@ -20,7 +20,13 @@ cd your-project
 manny init --template rust-cli          # or: manny init --list
 manny check --setup                     # exits 1 on any error
 manny verify                            # run at the end of an agent's turn
+manny health                            # best-practice scorecard (zero tokens)
+manny health --deep --llm claude        # plus a semantic review by your own LLM
+manny brainstorm --llm claude           # architecture interview -> ARCHITECTURE.md + manny.toml
+manny update                            # fetch the latest best-practice packs
 ```
+
+`--llm` (or `MANNY_LLM`) picks your LLM: `claude`, `codex` or `gemini` runs that CLI non-interactively in an empty temporary directory; `http` calls any OpenAI-compatible endpoint using `MANNY_LLM_URL` (default: local Ollama, `http://localhost:11434/v1`), `MANNY_LLM_MODEL` and `MANNY_LLM_API_KEY`. manny never stores keys.
 
 `manny sync` never overwrites a file it did not create, or one edited by hand since the last sync, unless you pass `--force`.
 
@@ -45,7 +51,7 @@ manny follows a strict split between **deterministic local code** and **Bring-Yo
 
 * **100% Deterministic Engine (Zero Tokens):** Scanning repos, resolving agent precedence, hashing lockfiles, verifying setup readiness, blocking forbidden edits/commands, and running post-turn verification are handled purely in Rust.
 * **BYO-LLM for Semantics Only:** Architecture brainstorming, deep healthchecks, contradiction detection, and plain-English explanations use the user's own LLM—either by invoking their existing local CLI (`claude`, `codex`, `gemini`) or calling an OpenAI-compatible / Ollama HTTP endpoint. No vendor lock-in, no managed API keys.
-* **Local-First Visual UI:** Instead of a heavy Electron app, `manny serve` spins up a localhost-only server (`127.0.0.1`, auto-shutdown on idle) serving a self-contained HTML/JS dashboard that can also be exported as a single shareable `.html` snapshot.
+* **Native Desktop UI:** Instead of a heavy Electron app, `manny-app` is a lightweight cross-platform Dioxus desktop app with a system tray status badge. `manny ui` launches it.
 
 ---
 
@@ -80,7 +86,8 @@ A structured, BYO-LLM interview for new projects that compiles architectural dec
 * Define reusable stack templates (e.g., `rust-cli`, `nextjs-pnpm`, `python-api`) containing canonical `manny.toml` rules, `AGENTS.md` sections, and shared Agent Skills.
 * Scaffold a fully aligned, hook-wired repo in one command.
 
-### F. Visual Dashboard (`serve`)
+### F. Desktop Dashboard (`manny ui`)
+* **Tray Status Badge:** Live green/amber/red status in the system tray.
 * **Rule & Config Map:** Visual graph showing which files each agent loads, where shadowing/truncation occurs, and which rules are *Advisory* (amber) vs. *Enforced* (green).
 * **Health & Readiness Scorecard:** Per-provider scores (Claude / Codex / Gemini) and setup readiness checks with source links, dates, and one-click patches.
 * **Violation Timeline:** Live feed of blocked or missed rules with a button to promote advisory rules into blocking hooks.
@@ -99,8 +106,8 @@ manny/
 ├── templates/             # Built-in starter project templates
 └── crates/
     ├── manny-core/        # Config parser, agent resolvers, policy engine, lockfile, healthcheck, brainstorm compiler, BYO-LLM trait
-    ├── manny-ui/          # Self-contained HTML/CSS/JS dashboard assets (embedded at compile time)
-    └── manny-cli/         # `manny` binary (CLI commands, hook runner, file watcher, localhost server)
+    ├── manny-cli/         # `manny` binary (CLI commands, hook runner, file watcher)
+    └── manny-app/         # Dioxus desktop dashboard with system tray
 ```
 
 ### Core Crates
@@ -108,7 +115,8 @@ manny/
 * **CLI & Config:** `clap` (derive), `serde`, `serde_json`, `toml`
 * **Filesystem & Matching:** `ignore`, `globset`, `notify`, `sha2`
 * **Templating:** `minijinja`
-* **Local Server & HTTP:** `axum` (or `tiny_http`) for `127.0.0.1` dashboard, `reqwest` for OpenAI-compatible/Ollama endpoints and rule-pack updates
+* **Desktop UI:** `dioxus` (desktop) with a system tray icon
+* **HTTP:** `ureq` for OpenAI-compatible/Ollama endpoints and rule-pack updates
 
 ---
 
@@ -124,7 +132,7 @@ manny/
 | `manny hook --agent <name>` | Deterministic hook evaluator reading tool payloads from `stdin`. |
 | `manny verify` | Run post-turn deterministic verification (git diff boundaries, secrets, tests). |
 | `manny watch` | Watch active repositories for protected-path changes and log violations. |
-| `manny serve [--export <file>]` | Launch the local visual dashboard on `127.0.0.1` (or export a static HTML report). |
+| `manny ui` | Launch the `manny-app` desktop dashboard. |
 | `manny update` | Fetch the latest provider and security rule packs. |
 
 ---
@@ -134,7 +142,7 @@ manny/
 * **Phase 1 — Core & Alignment:** Cargo workspace, `manny.toml` + `manny.lock` schema, Claude/Codex/Gemini resolution simulator, `manny init`, `manny sync`, and `manny check [--setup]`.
 * **Phase 2 — Deterministic Enforcement:** Policy engine (`globset` + command rules), `manny hook`, `manny verify`, and JSONL event logging.
 * **Phase 3 — BYO-LLM, Brainstorm & Healthcheck:** `LlmProvider` trait (local CLI passthrough + HTTP), provider & security TOML rule packs, `manny health [--deep]`, and `manny brainstorm` (system, DB, and security compiler).
-* **Phase 4 — Visual Dashboard:** Embedded single-file HTML/JS UI featuring the chef-manatee mascot, `manny serve` localhost server with idle auto-shutdown, violation timeline, and static `.html` export.
+* **Phase 4 — Visual Desktop Dashboard (Dioxus):** Cross-platform Dioxus desktop app featuring the chef-manatee mascot, a live system tray status badge (green/amber/red), interactive Rule & Config Map, per-provider Health & Setup Readiness scorecard, and a live violation timeline with one-click hook promotion. `manny ui` launches `manny-app`; a static `--export <file.html>` report may come later.
 
 ---
 

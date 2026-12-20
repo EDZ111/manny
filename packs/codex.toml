@@ -1,0 +1,23 @@
+# Codex CLI best-practice pack.
+name = "codex"
+agent = "codex"
+version = "2026-12-20"
+guidance = [
+  "AGENTS.md should say how to build, test and lint the project.",
+  "Files closer to the working directory override earlier guidance, so keep nested AGENTS.md files consistent with the root one.",
+]
+
+
+[[check]]
+id = "codex.doc-size"
+kind = "max_bytes"
+file = "AGENTS.md"
+max = 32768
+message = "Codex stops reading project docs at project_doc_max_bytes (32 KiB by default), so rules past that point are silently dropped."
+source = "https://learn.chatgpt.com/docs/agent-configuration/agents-md"
+
+[[check]]
+id = "codex.verify-commands"
+kind = "require_verify"
+message = "Tell Codex how to check its work: add test and lint commands to [commands] verify."
+source = "https://learn.chatgpt.com/docs/agent-configuration/agents-md"

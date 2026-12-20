@@ -1,0 +1,22 @@
+# Gemini CLI best-practice pack.
+name = "gemini"
+agent = "gemini"
+version = "2026-12-20"
+guidance = [
+  "Gemini CLI loads every file listed in context.fileName; duplicated rules across GEMINI.md and AGENTS.md can contradict each other.",
+]
+
+
+[[check]]
+id = "gemini.doc-size-parity"
+kind = "max_bytes"
+file = "AGENTS.md"
+max = 32768
+message = "Keep AGENTS.md under Codex's 32 KiB limit so Gemini CLI and Codex see the same instructions."
+source = "manny recommendation"
+
+[[check]]
+id = "gemini.verify-commands"
+kind = "require_verify"
+message = "Give Gemini CLI runnable test and lint commands in [commands] verify."
+source = "manny recommendation"

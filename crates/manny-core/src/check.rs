@@ -199,22 +199,32 @@ fn check_setup(root: &Path, cfg: &Config, out: &mut Vec<Finding>) -> Result<()> 
         )),
     }
 
-    // Ask git itself, so every .gitignore rule and global excludes file counts.
-    match Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["check-ignore", "-q", ".env"])
-        .status()
-    {
-        Ok(s) if s.success() => out.push(f(Level::Ok, ".env is gitignored")),
-        Ok(s) if s.code() == Some(1) => out.push(f(
+    match gitignored(root, ".env") {
+        Some(true) => out.push(f(Level::Ok, ".env is gitignored")),
+        Some(false) => out.push(f(
             Level::Error,
             ".env is not gitignored; add it to .gitignore",
         )),
-        _ => out.push(f(
+        None => out.push(f(
             Level::Error,
             "cannot check .gitignore: not a git repository, or git is not installed",
         )),
     }
     Ok(())
+}
+
+/// Whether git ignores `path`; `None` outside a git repository or without git.
+/// Asks git itself, so every .gitignore rule and the global excludes file count.
+pub fn gitignored(root: &Path, path: &str) -> Option<bool> {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["check-ignore", "-q", path])
+        .status()
+        .ok()?;
+    match status.code() {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
+    }
 }
