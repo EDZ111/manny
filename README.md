@@ -12,7 +12,7 @@
 
 ## Status
 
-**Phases 1–3 are working:** `manny init`, `sync`, `check [--setup]`, `hook`, `verify`, `health [--deep]`, `update` and `brainstorm`. Phase 4 (dashboard) is not built yet.
+**Phases 1–4 are working:** `manny init`, `sync`, `check [--setup]`, `hook`, `verify`, `health [--deep]`, `update`, `brainstorm` and `ui` (the desktop dashboard).
 
 ```sh
 cargo install --path crates/manny-cli   # installs the `manny` binary (must be on PATH for hooks)
@@ -24,7 +24,10 @@ manny health                            # best-practice scorecard (zero tokens)
 manny health --deep --llm claude        # plus a semantic review by your own LLM
 manny brainstorm --llm claude           # architecture interview -> ARCHITECTURE.md + manny.toml
 manny update                            # fetch the latest best-practice packs
+manny ui                                # open the desktop dashboard for this project
 ```
+
+The dashboard is a separate binary: `cargo install --path crates/manny-app`. On Linux it needs WebKitGTK and libappindicator (`libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev` on Debian/Ubuntu). It refreshes every 3 seconds and shows three tabs: Health & Readiness (pack scores and setup checks), Rule & Config Map (which files each agent loads, plus advisory vs. enforced rules), and Violation Timeline (hook events, where an allowed edit or command can be blocked with one click). Promoting a rule adds it to `manny.toml` and runs `manny sync`. The tray dot is green when everything passes, amber for warnings, failed best-practice checks or a block in the last 10 minutes, and red for drift or failed setup checks. Closing the window keeps manny in the tray; quit from the tray menu.
 
 `--llm` (or `MANNY_LLM`) picks your LLM: `claude`, `codex` or `gemini` runs that CLI non-interactively in an empty temporary directory; `http` calls any OpenAI-compatible endpoint using `MANNY_LLM_URL` (default: local Ollama, `http://localhost:11434/v1`), `MANNY_LLM_MODEL` and `MANNY_LLM_API_KEY`. manny never stores keys.
 

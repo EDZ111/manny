@@ -67,6 +67,8 @@ enum Cmd {
         )]
         url: String,
     },
+    /// Open the desktop dashboard (manny-app) for this project.
+    Ui,
     /// Architecture, database and security interview; your LLM compiles it into ARCHITECTURE.md and manny.toml.
     Brainstorm {
         #[command(flatten)]
@@ -182,6 +184,22 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 );
             }
         }
+        Cmd::Ui => {
+            let cwd = std::env::current_dir()?;
+            let root = manny_core::config::find_root(&cwd).unwrap_or(cwd);
+            // Prefer the manny-app installed next to this binary, then PATH.
+            let name = format!("manny-app{}", std::env::consts::EXE_SUFFIX);
+            let beside = std::env::current_exe()?.with_file_name(&name);
+            let app = if beside.exists() {
+                beside
+            } else {
+                PathBuf::from(&name)
+            };
+            std::process::Command::new(&app)
+                .arg(&root)
+                .spawn()
+                .map_err(|e| anyhow::anyhow!("cannot start {}: {e}. Install it with `cargo install --path crates/manny-app`.", app.display()))?;
+        }
         Cmd::Brainstorm { llm, force } => {
             brainstorm::preflight(&here, force)?;
             let llm = llm.get()?;
@@ -244,6 +262,7 @@ fn hook(agent: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let root = root.map(|r| r.canonicalize().unwrap_or(r));
     let mut blocked = false;
     for v in &verdicts {
         events::log(json!({

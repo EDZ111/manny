@@ -15,7 +15,7 @@ pub enum Level {
     Error,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Finding {
     pub level: Level,
     pub message: String,
