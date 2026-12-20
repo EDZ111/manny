@@ -1,5 +1,6 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
+use manny_core::assistant::{self, Changes};
 use manny_core::brainstorm::{self, Msg, Plan};
 use manny_core::check::Level;
 use manny_core::config::{self, Config, Global, GlobalImport};
@@ -18,8 +19,8 @@ use tauri_plugin_dialog::DialogExt;
 struct Project {
     /// The project shown in the dashboard; the explorer switches it.
     root: Mutex<PathBuf>,
-    /// Last status shown in the tray, so the icon is only redrawn on change.
-    shown: Mutex<Option<Level>>,
+    /// Last status and tooltip shown in the tray, so it is only redrawn on change.
+    shown: Mutex<Option<(Level, String)>>,
 }
 
 impl Project {
@@ -50,16 +51,81 @@ fn dot(level: Level) -> Image<'static> {
     Image::new_owned(rgba, size, size)
 }
 
-fn set_tray(app: &AppHandle, project: &Project, level: Level) {
+fn set_tray(app: &AppHandle, level: Level, tooltip: String) {
+    let project = app.state::<Project>();
     let mut shown = project.shown.lock().unwrap_or_else(|e| e.into_inner());
-    if *shown == Some(level) {
+    let next = Some((level, tooltip));
+    if *shown == next {
         return;
     }
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_icon(Some(dot(level)));
-        let _ = tray.set_tooltip(Some(format!("manny: {}", dashboard::status_text(level))));
-        *shown = Some(level);
+        let _ = tray.set_tooltip(next.as_ref().map(|(_, t)| t.as_str()));
+        *shown = next;
     }
+}
+
+/// Every 30 s, for every project in the explorer: runs `manny watch`'s check, notifies about new
+/// blocks and violations, and shows the worst status in the tray.
+// shortcut: polls (git status, the event log, a snapshot per project); switch to file events if
+// people keep dozens of large projects open.
+fn monitor(app: AppHandle) {
+    use std::collections::{HashMap, HashSet};
+    use tauri_plugin_notification::NotificationExt;
+    std::thread::spawn(move || {
+        let mut seen: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+        // Only events newer than this are notified, so starting the app doesn't replay old ones.
+        let mut last: HashMap<PathBuf, u64> = HashMap::new();
+        let started = dashboard::now();
+        loop {
+            let projects = dashboard::projects(&app.state::<Project>().root());
+            let mut worst = Level::Ok;
+            let mut attention = vec![];
+            for root in &projects {
+                let name = root
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                let _ = manny_core::verify::watch_once(root, seen.entry(root.clone()).or_default());
+                let since = last.entry(root.clone()).or_insert(started);
+                let hits: Vec<Value> = manny_core::events::read(root, 50)
+                    .into_iter()
+                    .filter(|e| e["ts"].as_u64().unwrap_or(0) > *since)
+                    .filter(|e| dashboard::is_block(e["decision"].as_str().unwrap_or("")))
+                    .collect();
+                if let Some(newest) = hits.first() {
+                    *since = newest["ts"].as_u64().unwrap_or(*since);
+                    let f = |k: &str| newest[k].as_str().unwrap_or("").to_string();
+                    let what = format!("{} {}: {}", f("tool"), f("target"), f("reason"));
+                    let body = match hits.len() {
+                        1 => format!("Blocked {what}"),
+                        n => format!("{n} rule hits. Latest: {what}"),
+                    };
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title(format!("manny: {name}"))
+                        .body(body)
+                        .show();
+                }
+                let level = dashboard::snapshot(root)
+                    .map(|s| s.status)
+                    .unwrap_or(Level::Error);
+                if level != Level::Ok {
+                    attention.push(name);
+                }
+                worst = worst.max(level);
+            }
+            let tooltip = if attention.is_empty() {
+                format!("manny: {} project(s) aligned", projects.len())
+            } else {
+                format!("manny: needs attention: {}", attention.join(", "))
+            };
+            set_tray(&app, worst, tooltip);
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        }
+    });
 }
 
 fn show_main(app: &AppHandle) {
@@ -73,16 +139,9 @@ fn show_main(app: &AppHandle) {
 
 /// The dashboard's data, plus the derived fields the UI needs so no rule logic lives in TypeScript.
 #[tauri::command]
-async fn snapshot(app: AppHandle, project: State<'_, Project>) -> Result<Value, String> {
+async fn snapshot(project: State<'_, Project>) -> Result<Value, String> {
     let root = project.root();
-    let s = match dashboard::snapshot(&root) {
-        Ok(s) => s,
-        Err(e) => {
-            set_tray(&app, &project, Level::Error);
-            return Err(format!("{e:#}"));
-        }
-    };
-    set_tray(&app, &project, s.status);
+    let s = dashboard::snapshot(&root).map_err(err)?;
     let mut v = serde_json::to_value(&s).map_err(|e| e.to_string())?;
     v["root"] = root.display().to_string().into();
     v["status_text"] = dashboard::status_text(s.status).into();
@@ -387,6 +446,34 @@ async fn brainstorm_apply(
     .await
 }
 
+/// Ask manny: an answer from the user's LLM, given the project's rules, checks and events.
+#[tauri::command]
+async fn ask_manny(
+    llm_name: String,
+    history: Vec<Msg>,
+    project: State<'_, Project>,
+) -> Result<String, String> {
+    let root = project.root();
+    blocking(move || assistant::ask(&root, &llm(&llm_name)?, &history)).await
+}
+
+#[tauri::command]
+async fn suggest_fixes(
+    llm_name: String,
+    history: Vec<Msg>,
+    project: State<'_, Project>,
+) -> Result<Changes, String> {
+    let root = project.root();
+    blocking(move || assistant::suggest(&root, &llm(&llm_name)?, &history)).await
+}
+
+/// Applies only the changes the user approved in the app.
+#[tauri::command]
+async fn apply_fixes(changes: Changes, project: State<'_, Project>) -> Result<(), String> {
+    let root = project.root();
+    blocking(move || assistant::apply(&root, &changes)).await
+}
+
 /// What the Diagrams tab shows.
 #[tauri::command]
 async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
@@ -473,6 +560,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .register_uri_scheme_protocol("floorplan", |ctx, _req| serve_map(ctx.app_handle()))
         .manage(Project {
             root: Mutex::new(root),
@@ -500,7 +588,10 @@ fn main() {
             brainstorm_propose,
             brainstorm_apply,
             diagrams,
-            draw_diagrams
+            draw_diagrams,
+            ask_manny,
+            suggest_fixes,
+            apply_fixes
         ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show dashboard", true, None::<&str>)?;
@@ -527,6 +618,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            monitor(app.handle().clone());
             Ok(())
         })
         // Closing the window keeps manny in the tray; quit from the tray menu.

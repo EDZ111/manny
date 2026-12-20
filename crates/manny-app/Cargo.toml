@@ -14,6 +14,7 @@ manny-core = { path = "../manny-core" }
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 
 [features]
 # Embeds ui/dist instead of loading the Vite dev server. Pass it for release builds.

@@ -156,6 +156,21 @@ pub fn new_violations(
         .collect())
 }
 
+/// One `manny watch` pass: logs each new violation as a "violation" event and returns them.
+pub fn watch_once(
+    root: &Path,
+    seen: &mut std::collections::HashSet<String>,
+) -> Result<Vec<(String, String)>> {
+    let found = new_violations(root, seen)?;
+    for (path, reason) in &found {
+        crate::events::log(
+            serde_json::json!({ "kind": "watch", "project": root, "tool": "watch",
+            "target": path, "decision": "violation", "reason": reason }),
+        );
+    }
+    Ok(found)
+}
+
 pub fn verify(root: &Path, run_commands: bool) -> Result<Vec<Finding>> {
     let (cfg, _) = config::load(root)?;
     let policy = Policy::new(&cfg)?;

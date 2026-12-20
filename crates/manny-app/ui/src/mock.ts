@@ -182,6 +182,16 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       return { blueprint: true, map: null, database: mockDb };
     case "draw_diagrams":
       return "Browser preview: the desktop app runs floorplan here.";
+    case "ask_manny":
+      return "Browser preview reply. In the desktop app your LLM answers from this project's rules and events. Claude was blocked twice editing .env today.";
+    case "suggest_fixes":
+      return {
+        summary: "Claude keeps trying to edit .env files; protect them all and say where secrets go.",
+        add: { ...{ advisory: [], protected: [], create_only: [], blocked: [], verify: [] }, advisory: ["Read secrets from environment variables, never from .env files."], protected: [".env.*"] },
+        remove: { ...{ advisory: [], protected: [], create_only: [], blocked: [], verify: [] }, advisory: ["Be careful with secrets."] },
+      };
+    case "apply_fixes":
+      return null;
     case "read_brief":
       return { path: "docs/PROJECT.md", text: brief };
     case "save_brief":
