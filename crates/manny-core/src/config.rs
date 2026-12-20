@@ -328,10 +328,38 @@ pub fn find_root(start: &Path) -> Option<std::path::PathBuf> {
 /// Adds values to lists in manny.toml, e.g. `("paths", "protected", &[".env"])`. Skips values
 /// already present and keeps comments and formatting. Restores the file if the result won't load.
 pub fn add_to_lists(root: &Path, additions: &[(&str, &str, &[String])]) -> Result<()> {
+    edit_lists(root, additions, &[])
+}
+
+/// Removes, then adds, values in manny.toml lists, like [`add_to_lists`]. Removing a value the
+/// project doesn't list (e.g. one inherited from global.toml) is an error, so nothing is silently
+/// left in force.
+pub fn edit_lists(
+    root: &Path,
+    additions: &[(&str, &str, &[String])],
+    removals: &[(&str, &str, &[String])],
+) -> Result<()> {
     let path = root.join(FILE);
     let before = std::fs::read_to_string(&path)
         .with_context(|| format!("cannot read {}", path.display()))?;
     let mut doc: toml_edit::DocumentMut = before.parse().context("invalid manny.toml")?;
+    for (table, key, values) in removals {
+        for v in values.iter() {
+            let arr = doc
+                .get_mut(table)
+                .and_then(|t| t.get_mut(key))
+                .and_then(|i| i.as_array_mut());
+            let at = arr
+                .as_ref()
+                .and_then(|a| a.iter().position(|x| x.as_str() == Some(v.as_str())));
+            match (arr, at) {
+                (Some(a), Some(i)) => {
+                    a.remove(i);
+                }
+                _ => bail!("[{table}] {key} in manny.toml has no `{v}` (is it from global.toml?)"),
+            }
+        }
+    }
     for (table, key, values) in additions {
         let item = &mut doc[table][key];
         if item.is_none() {

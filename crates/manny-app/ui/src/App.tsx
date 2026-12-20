@@ -13,6 +13,7 @@ import {
   type PromoteKind,
   type Snapshot,
 } from "./api";
+import { AskView } from "./Ask";
 import { BrainstormView } from "./Brainstorm";
 import { BriefView } from "./Brief";
 import { DiagramsView } from "./Diagrams";
@@ -20,7 +21,7 @@ import { LibraryView } from "./Library";
 import { NewProjectView } from "./NewProject";
 import { SettingsView } from "./Settings";
 
-type Tab = "brief" | "brainstorm" | "diagrams" | "health" | "map" | "timeline";
+type Tab = "ask" | "brief" | "brainstorm" | "diagrams" | "health" | "map" | "timeline";
 /** What the main area shows: the selected project, or one of the sidebar pages. */
 type View = "project" | "new" | "library" | "settings";
 type Notice = { ok: boolean; text: string } | null;
@@ -167,6 +168,7 @@ export function App() {
               ["health", "Health & Readiness"],
               ["map", "Rule & Config Map"],
               ["timeline", "Violation Timeline"],
+              ["ask", "Ask manny"],
             ] as const
           ).map(([id, label]) => (
             <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
@@ -188,6 +190,8 @@ export function App() {
             <BrainstormView root={snap.root} onDiagrams={() => setTab("diagrams")} />
           ) : tab === "diagrams" ? (
             <DiagramsView root={snap.root} />
+          ) : tab === "ask" ? (
+            <AskView root={snap.root} onApplied={load} />
           ) : tab === "health" ? (
             <HealthView snap={snap} />
           ) : tab === "map" ? (

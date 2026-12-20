@@ -113,3 +113,11 @@ export const brainstormApply = (plan: Proposal, llmName: string) => invoke<Appli
 export const diagrams = () => invoke<Diagrams>("diagrams");
 /** Resolves to floorplan's report if it rejected the blueprint, else null. */
 export const drawDiagrams = (llmName: string | null) => invoke<string | null>("draw_diagrams", { llmName });
+
+// Ask manny.
+export interface RuleLists { advisory: string[]; protected: string[]; create_only: string[]; blocked: string[]; verify: string[] }
+/** A suggested manny.toml change; send back only what the user approved. */
+export interface Changes { summary: string; add: RuleLists; remove: RuleLists }
+export const askManny = (llmName: string, history: Msg[]) => invoke<string>("ask_manny", { llmName, history });
+export const suggestFixes = (llmName: string, history: Msg[]) => invoke<Changes>("suggest_fixes", { llmName, history });
+export const applyFixes = (changes: Changes) => invoke<void>("apply_fixes", { changes });

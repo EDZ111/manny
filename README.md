@@ -228,3 +228,15 @@ itself out of git.
 
 floorplan is vendored in `vendor/floorplan` (MIT, with elkjs under EPL-2.0 and the fonts under the
 SIL OFL); see `vendor/floorplan/VENDORED.md`.
+
+## Monitoring and Ask manny
+
+While the desktop app runs (in the tray when its window is closed), it checks every project in the explorer every 30 seconds:
+
+- It runs the same check as `manny watch`, logging changes to protected paths as violations.
+- It sends a system notification when an agent is blocked or breaks a rule.
+- The tray dot shows the worst status across projects, and its tooltip names the projects that need attention.
+
+The **Ask manny** tab is a chat with your LLM (picked like in Brainstorm). manny gives it the project's manny.toml, failed setup and health checks, and the latest agent activity, so you can ask what agents have been doing or why something was blocked.
+
+**Suggest rule fixes** asks the LLM for changes to manny.toml: rules to add, reword or drop, paths to protect, commands to block or verify. Each one is shown as a `+` or `−` line you can untick. Nothing changes until you press Apply. manny then edits only those list entries, keeping your comments, and syncs every agent's files. If the result doesn't load, manny.toml is left as it was. Rules that come from global.toml can't be removed from a project.

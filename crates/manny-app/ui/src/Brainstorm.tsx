@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { brainstormApply, brainstormChat, brainstormPropose, getSettings, type Msg, type Proposal } from "./api";
+import { useEffect, useState } from "react";
+import { brainstormApply, brainstormChat, brainstormPropose, type Msg, type Proposal } from "./api";
+import { Chat, LlmPicker, useLlm } from "./Chat";
 
 // shortcut: chats live in memory, per project, until the app quits; persist them if people want
 // to resume a brainstorm another day.
@@ -17,23 +18,11 @@ const LISTS: [ListKey, string][] = [
 
 /** Brainstorm with the user's LLM, then review and apply its proposal. */
 export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams: () => void }) {
-  const [llms, setLlms] = useState<string[]>(["claude", "codex", "gemini", "http"]);
-  const [llm, setLlm] = useState("claude");
+  const [llms, llm, setLlm] = useLlm();
   const [history, setHistory] = useState<Msg[]>(chats.get(root) ?? []);
-  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const end = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    getSettings()
-      .then((s) => {
-        setLlms(s.llms);
-        if (s.settings.llm) setLlm(s.settings.llm);
-      })
-      .catch(() => {});
-  }, []);
   useEffect(() => {
     setHistory(chats.get(root) ?? []);
     setProposal(null);
@@ -41,7 +30,6 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
   }, [root]);
   useEffect(() => {
     chats.set(root, history);
-    end.current?.scrollIntoView({ block: "end" });
   }, [root, history]);
 
   const run = async (label: string, f: () => Promise<void>) => {
@@ -55,12 +43,9 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
       setBusy(null);
     }
   };
-  const send = () => {
-    const text = draft.trim();
-    if (!text || busy) return;
+  const send = (text: string) => {
     const next: Msg[] = [...history, { role: "user", text }];
     setHistory(next);
-    setDraft("");
     run(`${llm} is thinking…`, async () => {
       const reply = await brainstormChat(llm, next);
       setHistory([...next, { role: "assistant", text: reply }]);
@@ -75,14 +60,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
     <section className="card settings brainstorm">
       <div className="row">
         <h2 className="grow">Brainstorm</h2>
-        <label className="inline">
-          with{" "}
-          <select value={llm} onChange={(e) => setLlm(e.target.value)} disabled={!!busy}>
-            {llms.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
+        <LlmPicker llms={llms} llm={llm} onChange={setLlm} disabled={!!busy} />
         <button type="button" onClick={propose} disabled={!!busy}>
           Propose architecture
         </button>
@@ -112,38 +90,12 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
           }
         />
       ) : (
-        <>
-          <div className="chat" aria-live="polite">
-            {history.length === 0 && (
-              <p className="muted">Start with what you're unsure about: the stack, the data, who signs in, what to leave out.</p>
-            )}
-            {history.map((m, i) => (
-              <div key={i} className={`msg ${m.role}`}>
-                {m.text}
-              </div>
-            ))}
-            <div ref={end} />
-          </div>
-          <div className="row">
-            <textarea
-              className="grow"
-              aria-label="Message"
-              rows={3}
-              value={draft}
-              placeholder="Message (Enter to send, Shift+Enter for a new line)"
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-            />
-            <button type="button" onClick={send} disabled={!!busy || !draft.trim()}>
-              Send
-            </button>
-          </div>
-        </>
+        <Chat
+          history={history}
+          busy={!!busy}
+          empty="Start with what you're unsure about: the stack, the data, who signs in, what to leave out."
+          onSend={send}
+        />
       )}
       {busy && <p className="muted">{busy}</p>}
     </section>
