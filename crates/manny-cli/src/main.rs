@@ -74,7 +74,11 @@ enum Cmd {
         interval: u64,
     },
     /// Open the desktop dashboard (manny-app) for this project.
-    Ui,
+    Ui {
+        /// Write a static, self-contained HTML report to this file instead of opening the app.
+        #[arg(long, value_name = "FILE")]
+        export: Option<PathBuf>,
+    },
     /// Architecture, database and security interview; your LLM compiles it into ARCHITECTURE.md and manny.toml.
     Brainstorm {
         #[command(flatten)]
@@ -213,9 +217,15 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 std::thread::sleep(std::time::Duration::from_secs(interval.max(1)));
             }
         }
-        Cmd::Ui => {
+        Cmd::Ui { export } => {
             let cwd = std::env::current_dir()?;
             let root = manny_core::config::find_root(&cwd).unwrap_or(cwd);
+            if let Some(file) = export {
+                let snap = manny_core::dashboard::snapshot(&root)?;
+                std::fs::write(&file, manny_core::dashboard::html(&root, &snap))?;
+                println!("wrote {}", file.display());
+                return Ok(ExitCode::SUCCESS);
+            }
             // Prefer the manny-app installed next to this binary, then PATH.
             let name = format!("manny-app{}", std::env::consts::EXE_SUFFIX);
             let beside = std::env::current_exe()?.with_file_name(&name);

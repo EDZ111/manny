@@ -1,20 +1,17 @@
 //! manny-app: desktop dashboard with a tray status badge. Launch with `manny ui` or `manny-app [project dir]`.
 
-mod model;
-
-use base64::Engine;
 use dioxus::desktop::trayicon::{default_tray_icon, init_tray_icon, Icon};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, WindowCloseBehaviour};
 use dioxus::prelude::*;
 use manny_core::check::Level;
-use model::{Promote, Snapshot};
+use manny_core::dashboard::{
+    self as model, ago, level_class, score_class, status_text, Promote, Snapshot,
+};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
-const CSS: &str = include_str!("style.css");
-const MASCOT: &[u8] = include_bytes!("../../../assets/mascot-128.png");
 
 fn root() -> &'static Path {
     ROOT.get().expect("set in main")
@@ -35,7 +32,7 @@ fn main() {
         // Closing the window keeps manny in the tray; quit from the tray menu.
         .with_close_behaviour(WindowCloseBehaviour::WindowHides)
         .with_tray_icon_show_window_on_click(true)
-        .with_custom_head(format!("<style>{CSS}</style>"));
+        .with_custom_head(format!("<style>{}</style>", model::CSS));
     dioxus::LaunchBuilder::desktop().with_cfg(cfg).launch(App);
 }
 
@@ -60,32 +57,6 @@ fn dot(level: Level) -> Icon {
         }
     }
     Icon::from_rgba(rgba, size, size).expect("32x32 RGBA is a valid icon")
-}
-
-fn level_class(level: Level) -> &'static str {
-    match level {
-        Level::Ok => "ok",
-        Level::Warn => "warn",
-        Level::Error => "error",
-    }
-}
-
-fn status_text(level: Level) -> &'static str {
-    match level {
-        Level::Ok => "All clear",
-        Level::Warn => "Needs attention",
-        Level::Error => "Out of alignment",
-    }
-}
-
-fn ago(ts: u64) -> String {
-    let s = model::now().saturating_sub(ts);
-    match s {
-        0..60 => format!("{s}s ago"),
-        60..3600 => format!("{}m ago", s / 60),
-        3600..86400 => format!("{}h ago", s / 3600),
-        _ => format!("{}d ago", s / 86400),
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -120,10 +91,7 @@ fn App() -> Element {
         let _ = tray.set_tooltip(Some(format!("manny: {}", status_text(level))));
     });
 
-    let mascot = format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(MASCOT)
-    );
+    let mascot = model::mascot_data_url();
     let guard = snap.read();
     let (title, level) = match &*guard {
         Ok(s) => (s.name.clone(), s.status),
@@ -230,14 +198,6 @@ fn HealthView(snap: Signal<Result<Snapshot, String>>) -> Element {
                 }
             }
         }
-    }
-}
-
-fn score_class(score: u32) -> &'static str {
-    match score {
-        100 => "ok",
-        60..100 => "warn",
-        _ => "error",
     }
 }
 

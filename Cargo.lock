@@ -2627,7 +2627,6 @@ name = "manny-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
  "dioxus",
  "manny-core",
  "serde_json",
@@ -2649,6 +2648,7 @@ name = "manny-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "globset",
  "serde",
  "serde_json",
