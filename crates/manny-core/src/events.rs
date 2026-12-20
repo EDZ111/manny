@@ -47,3 +47,26 @@ pub fn read(project: &std::path::Path, limit: usize) -> Vec<Value> {
         .take(limit)
         .collect()
 }
+
+/// Distinct projects that agents have run in, newest first.
+// shortcut: reads the whole log each call, like `read`; index it if the log gets large.
+pub fn projects() -> Vec<std::path::PathBuf> {
+    let Some(text) =
+        manny_home().and_then(|d| std::fs::read_to_string(d.join("events.jsonl")).ok())
+    else {
+        return vec![];
+    };
+    let mut out: Vec<std::path::PathBuf> = vec![];
+    for e in text
+        .lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    {
+        if let Some(p) = e["project"].as_str().map(std::path::PathBuf::from) {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}

@@ -369,6 +369,86 @@ body{{padding-bottom:24px}} section h2.section{{margin:0 0 8px}}</style></head><
     o
 }
 
+const PROJECTS_FILE: &str = "projects.json";
+
+/// Explorer state: projects added by hand, and ones removed (so the event log doesn't bring them back).
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct SavedProjects {
+    added: Vec<std::path::PathBuf>,
+    hidden: Vec<std::path::PathBuf>,
+}
+
+fn saved_projects() -> SavedProjects {
+    events::manny_home()
+        .and_then(|d| std::fs::read_to_string(d.join(PROJECTS_FILE)).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn save_projects(saved: &SavedProjects) -> Result<()> {
+    let home =
+        events::manny_home().ok_or_else(|| anyhow::anyhow!("cannot find the home directory"))?;
+    std::fs::create_dir_all(&home)?;
+    std::fs::write(
+        home.join(PROJECTS_FILE),
+        serde_json::to_string_pretty(saved)?,
+    )?;
+    Ok(())
+}
+
+/// Adds the manny project containing `dir` to the explorer and returns its root.
+pub fn add_project(dir: &Path) -> Result<std::path::PathBuf> {
+    let dir = dir.canonicalize()?;
+    let root = config::find_root(&dir).ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} has no manny.toml (here or above). Run `manny init` there first.",
+            dir.display()
+        )
+    })?;
+    let mut saved = saved_projects();
+    saved.hidden.retain(|p| p != &root);
+    if !saved.added.contains(&root) {
+        saved.added.push(root.clone());
+    }
+    save_projects(&saved)?;
+    Ok(root)
+}
+
+/// Removes a project from the explorer (its files are untouched).
+pub fn remove_project(root: &Path) -> Result<()> {
+    let mut saved = saved_projects();
+    saved.added.retain(|p| p != root);
+    if !saved.hidden.iter().any(|p| p == root) {
+        saved.hidden.push(root.to_path_buf());
+    }
+    save_projects(&saved)
+}
+
+/// Projects for the explorer: added in the app, seen in the event log (unless removed), and `current`.
+/// Only folders that still hold a manny.toml, sorted by name.
+pub fn projects(current: &Path) -> Vec<std::path::PathBuf> {
+    let saved = saved_projects();
+    let mut out: Vec<std::path::PathBuf> = vec![];
+    for p in saved
+        .added
+        .into_iter()
+        .chain(
+            events::projects()
+                .into_iter()
+                .filter(|p| !saved.hidden.contains(p)),
+        )
+        .chain([current.to_path_buf()])
+    {
+        if p.join(config::FILE).is_file() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    let name = |p: &std::path::PathBuf| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    out.sort_by(|a, b| name(a).cmp(&name(b)).then(a.cmp(b)));
+    out
+}
+
 pub enum Promote {
     Protect(String),
     Block(String),

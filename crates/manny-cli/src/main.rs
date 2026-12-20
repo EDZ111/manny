@@ -60,12 +60,9 @@ enum Cmd {
     },
     /// Download the latest best-practice packs into ~/.manny/packs.
     Update {
-        #[arg(
-            long,
-            env = "MANNY_PACKS_URL",
-            default_value = "https://raw.githubusercontent.com/EDZ111/manny/main/packs"
-        )]
-        url: String,
+        /// Default: packs_url in ~/.manny/config.toml, else manny's GitHub packs.
+        #[arg(long, env = "MANNY_PACKS_URL")]
+        url: Option<String>,
     },
     /// Poll the project for uncommitted changes to protected paths and log them as violations.
     Watch {
@@ -98,13 +95,18 @@ struct LlmArg {
 
 impl LlmArg {
     fn get(&self) -> Result<Llm> {
-        let name = self.name.as_deref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "choose an LLM with --llm or MANNY_LLM: {}",
-                manny_core::llm::NAMES.join(", ")
-            )
-        })?;
-        Llm::from_name(name)
+        let saved = manny_core::settings::load()?.llm;
+        let name = self
+            .name
+            .clone()
+            .or((!saved.is_empty()).then_some(saved))
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "choose an LLM with --llm, MANNY_LLM or manny's Settings: {}",
+                    manny_core::llm::NAMES.join(", ")
+                )
+            })?;
+        Llm::from_name(&name)
     }
 }
 
@@ -136,6 +138,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 println!("wrote {f}");
             }
             println!("updated manny.lock");
+            let (cfg, _) = manny_core::config::load(&here)?;
+            for cmd in manny_core::sync::gemini_install_commands(&cfg) {
+                println!("Gemini extensions install per user; run: {cmd}");
+            }
         }
         Cmd::Check { path, setup } => return Ok(report(&check(&path, setup)?)),
         Cmd::Hook { agent } => return Ok(hook(&agent)),
@@ -183,6 +189,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
         }
         Cmd::Update { url } => {
+            let saved = manny_core::settings::load()?.packs_url;
+            let url = url
+                .or((!saved.is_empty()).then_some(saved))
+                .unwrap_or_else(|| manny_core::settings::DEFAULT_PACKS_URL.into());
             for (name, version, changed) in health::update(&url)? {
                 println!(
                     "{name} {version}{}",
@@ -226,18 +236,25 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 println!("wrote {}", file.display());
                 return Ok(ExitCode::SUCCESS);
             }
-            // Prefer the manny-app installed next to this binary, then PATH.
+            // Prefer the manny-app installed next to this binary, then the macOS installer's
+            // location, then PATH.
             let name = format!("manny-app{}", std::env::consts::EXE_SUFFIX);
-            let beside = std::env::current_exe()?.with_file_name(&name);
-            let app = if beside.exists() {
-                beside
-            } else {
-                PathBuf::from(&name)
-            };
+            let mut candidates = vec![std::env::current_exe()?.with_file_name(&name)];
+            if cfg!(target_os = "macos") {
+                let bundled = "Applications/manny.app/Contents/MacOS/manny-app";
+                candidates.push(PathBuf::from("/").join(bundled));
+                if let Some(home) = std::env::var_os("HOME") {
+                    candidates.push(PathBuf::from(home).join(bundled));
+                }
+            }
+            let app = candidates
+                .into_iter()
+                .find(|p| p.exists())
+                .unwrap_or_else(|| PathBuf::from(&name));
             std::process::Command::new(&app)
                 .arg(&root)
                 .spawn()
-                .map_err(|e| anyhow::anyhow!("cannot start {}: {e}. Install it with `cargo install --path crates/manny-app`.", app.display()))?;
+                .map_err(|e| anyhow::anyhow!("cannot start {}: {e}. Install it from the manny installer, or see the README to build it.", app.display()))?;
         }
         Cmd::Brainstorm { llm, force } => {
             brainstorm::preflight(&here, force)?;

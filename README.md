@@ -36,7 +36,9 @@ npm --prefix crates/manny-app/ui ci && npm --prefix crates/manny-app/ui run buil
 cargo install --path crates/manny-app --features custom-protocol   # embeds ui/dist
 ```
 
-For development with hot reload, run `npm --prefix crates/manny-app/ui run dev` in one terminal and `cargo run -p manny-app -- /path/to/project` in another: debug builds load the Vite dev server, so React edits show up without restarting. On Linux the app needs WebKitGTK and libappindicator (`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev` on Debian/Ubuntu). It refreshes every 3 seconds and shows three tabs: Health & Readiness (pack scores and setup checks), Rule & Config Map (which files each agent loads, plus advisory vs. enforced rules), and Violation Timeline (hook events, where an allowed edit or command can be blocked with one click). Promoting a rule adds it to `manny.toml` and runs `manny sync`. The tray dot is green when everything passes, amber for warnings, failed best-practice checks or a block in the last 10 minutes, and red for drift or failed setup checks. Closing the window keeps manny in the tray; quit from the tray menu. `manny ui --export <file.html>` writes the same three views as one self-contained HTML file (inline styles and mascot, no scripts, times in UTC) that you can attach or share; it needs only the `manny` binary.
+To build installers instead, run `npm --prefix crates/manny-app/ui ci`, then `npm --prefix crates/manny-app/ui exec -- tauri build` from `crates/manny-app` (it builds the UI itself). Output goes to `target/release/bundle/`: `.app` and `.dmg` on macOS, `.msi` and NSIS `.exe` on Windows, `.deb`, `.rpm` and AppImage on Linux. Each OS can only build its own installers. The installers are not code-signed yet, so macOS Gatekeeper and Windows SmartScreen will warn on first launch. `manny ui` finds an app installed in `/Applications` or `~/Applications`.
+
+For development with hot reload, run `npm --prefix crates/manny-app/ui run dev` in one terminal and `cargo run -p manny-app -- /path/to/project` in another: debug builds load the Vite dev server, so React edits show up without restarting. `npm run dev` alone also works in any browser at http://localhost:5173 for UI work: outside Tauri, dev builds show sample data (`ui/src/mock.ts`, never included in production builds). On Linux the app needs WebKitGTK and libappindicator (`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev` on Debian/Ubuntu). A project explorer on the left lists every manny project it knows (ones you add with **+ Add project…**, saved in `~/.manny/projects.json`, plus any project agents have run in) with a status dot; click one to switch. **⚙ Settings** at the bottom of the sidebar edits global defaults in `~/.manny/config.toml` (`llm`, `llm_model`, `llm_url`, `packs_url`); `--llm`/`--url` flags and `MANNY_*` environment variables still win, and API keys are only read from `MANNY_LLM_API_KEY`, never saved. Settings also removes projects from the explorer (their files are untouched). The dashboard refreshes every 3 seconds and shows three tabs: Health & Readiness (pack scores and setup checks), Rule & Config Map (which files each agent loads, plus advisory vs. enforced rules), and Violation Timeline (hook events, where an allowed edit or command can be blocked with one click). Promoting a rule adds it to `manny.toml` and runs `manny sync`. The tray dot is green when everything passes, amber for warnings, failed best-practice checks or a block in the last 10 minutes, and red for drift or failed setup checks. Closing the window keeps manny in the tray; quit from the tray menu. `manny ui --export <file.html>` writes the same three views as one self-contained HTML file (inline styles and mascot, no scripts, times in UTC) that you can attach or share; it needs only the `manny` binary.
 
 `--llm` (or `MANNY_LLM`) picks your LLM: `claude`, `codex` or `gemini` runs that CLI non-interactively in an empty temporary directory; `http` calls any OpenAI-compatible endpoint using `MANNY_LLM_URL` (default: local Ollama, `http://localhost:11434/v1`), `MANNY_LLM_MODEL` and `MANNY_LLM_API_KEY`. manny never stores keys.
 
@@ -97,6 +99,28 @@ A structured, BYO-LLM interview for new projects that compiles architectural dec
 ### E. Project Templating (`init`)
 * Define reusable stack templates (e.g., `rust-cli`, `nextjs-pnpm`, `python-api`) containing canonical `manny.toml` rules, `AGENTS.md` sections, and shared Agent Skills.
 * Scaffold a fully aligned, hook-wired repo in one command.
+* **Library** (dashboard sidebar): built-in templates plus your own in `~/.manny/templates/<name>.toml`, edited with forms (duplicate a built-in to change it). **+ New project** creates a folder (with `git init`) or sets up an existing one from a template, syncs every agent and opens it. `manny init --template <name>` uses the same library.
+* **Global rules** in `~/.manny/global.toml` (Library → Global) are merged into every project on each `manny sync`: advisory rules, protected paths, blocked and verify commands, MCP servers and plugins. Editing it marks projects out of sync until they are synced. Because it lives on your machine, teammates without the same file get only the project's own `manny.toml`.
+* **MCP servers and plugins** in `manny.toml` (or `global.toml`):
+
+  ```toml
+  [mcp.github]                 # a local command
+  command = "npx"
+  args = ["-y", "@modelcontextprotocol/server-github"]
+  env = ["GITHUB_TOKEN"]       # names only; agents read the values at run time
+
+  [mcp.docs]                   # a remote server (streamable HTTP)
+  url = "https://docs.example.com/mcp"
+  bearer_token_env = "DOCS_TOKEN"
+
+  [plugins]
+  claude = ["code-review@team"]                  # enabled in .claude/settings.json
+  gemini = ["https://github.com/org/extension"]  # Gemini installs per user; manny prints the command
+  [plugins.marketplaces]
+  team = "acme/claude-plugins"                   # GitHub owner/repo or a git URL
+  ```
+
+  `manny sync` writes them to `.mcp.json` (Claude Code), `[mcp_servers]` in `.codex/config.toml` and `mcpServers` in `.gemini/settings.json`. Secret values are never stored: only environment variable names, expanded by each agent as `${NAME}`. Claude Code and Codex only load project MCP servers and plugins after you trust the folder.
 
 ### F. Desktop Dashboard (`manny ui`)
 * **Tray Status Badge:** Live green/amber/red status in the system tray.
