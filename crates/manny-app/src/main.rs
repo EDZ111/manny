@@ -337,26 +337,6 @@ async fn import_brief(app: AppHandle) -> Result<Option<String>, String> {
         .map_err(|_| "that file is not UTF-8 text".into())
 }
 
-/// Opens a folder picker, adds the chosen project to the explorer and switches to it.
-#[tauri::command]
-async fn add_project(
-    app: AppHandle,
-    project: State<'_, Project>,
-) -> Result<Option<String>, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("Add a manny project")
-        .blocking_pick_folder()
-    else {
-        return Ok(None);
-    };
-    let dir = picked.into_path().map_err(|e| e.to_string())?;
-    let root = dashboard::add_project(&dir).map_err(|e| format!("{e:#}"))?;
-    project.set_root(root.clone());
-    Ok(Some(root.display().to_string()))
-}
-
 /// Runs blocking work (LLM calls, floorplan) off the async runtime.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
@@ -671,7 +651,6 @@ fn main() {
             promote,
             projects,
             select_project,
-            add_project,
             remove_project,
             get_settings,
             save_settings,

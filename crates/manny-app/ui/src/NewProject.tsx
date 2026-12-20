@@ -52,8 +52,8 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
     <>
       <header>
         <div className="title">
-          <h1>New project</h1>
-          <p className="path">From a template, plus your global rules, MCP servers and plugins</p>
+          <h1>Add a project</h1>
+          <p className="path">A new folder or one you already have, from a template plus your global rules, MCP servers and plugins</p>
         </div>
       </header>
       {error && <div className="notice error" role="alert">{error}</div>}
@@ -109,11 +109,11 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
           <p className="muted">
             {mode === "new"
               ? "The new folder gets docs/PROJECT.md, a README and a .gitignore that keeps secrets out of git."
-              : "manny adds docs/PROJECT.md (if missing) and secret-file lines to .gitignore; it never changes your existing files."}
+              : "Already a manny project? It just opens. Otherwise manny adds docs/PROJECT.md (if missing) and secret-file lines to .gitignore, and moves an existing AGENTS.md, CLAUDE.md or GEMINI.md into docs/agents/, where agents keep following it."}
           </p>
           <div>
             <button type="submit" disabled={busy || !folder || (mode === "new" && !name.trim())}>
-              {busy ? "Creating…" : "Create project"}
+              {busy ? "Adding…" : mode === "new" ? "Create project" : "Add project"}
             </button>
           </div>
         </form>

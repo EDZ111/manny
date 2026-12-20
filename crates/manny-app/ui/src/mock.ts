@@ -122,8 +122,6 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
     case "select_project":
       current = String(args.path);
       return null;
-    case "add_project":
-      throw "Adding projects needs the desktop app (browser preview uses sample data).";
     case "remove_project":
       projectList.splice(projectList.findIndex((p) => p.path === args.path), 1);
       return null;

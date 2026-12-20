@@ -258,6 +258,16 @@ fn render_agents_md(cfg: &Config) -> String {
     s
 }
 
+/// Files manny would generate that already exist but aren't in manny.lock (written by someone else).
+pub fn unmanaged(root: &Path) -> Result<Vec<String>> {
+    let (cfg, _) = config::load(root)?;
+    let lock = read_lock(root)?.unwrap_or_default();
+    Ok(render(&cfg)
+        .into_keys()
+        .filter(|p| root.join(p).exists() && !lock.files.contains_key(p))
+        .collect())
+}
+
 /// Writes all generated files and manny.lock. Refuses to overwrite a file manny does not
 /// manage, or one edited by hand since the last sync, unless `force` is set.
 pub fn sync(root: &Path, force: bool) -> Result<Vec<String>> {

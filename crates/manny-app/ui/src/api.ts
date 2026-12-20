@@ -46,7 +46,6 @@ export const promote = (kind: PromoteKind, value: string) => invoke<string>("pro
 export const projects = () => invoke<ProjectEntry[]>("projects");
 export const selectProject = (path: string) => invoke<void>("select_project", { path });
 /** Opens a folder picker; resolves to the added project's path, or null if cancelled. */
-export const addProject = () => invoke<string | null>("add_project");
 export const removeProject = (path: string) => invoke<void>("remove_project", { path });
 export const getSettings = () => invoke<SettingsInfo>("get_settings");
 /** Resolves to the settings as saved (trimmed); rejects with a validation message. */
