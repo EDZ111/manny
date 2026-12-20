@@ -1,0 +1,35 @@
+# Claude Code best-practice pack. Checks run in Rust (zero tokens); `guidance` feeds `manny health --deep`.
+name = "anthropic"
+agent = "claude"
+version = "2026-12-20"
+guidance = [
+  "Be explicit and specific: say what to do, not only what to avoid.",
+  "Give the reason behind a rule; models generalize better from the why.",
+  "Use plain, calm language instead of CRITICAL/MUST emphasis.",
+  "Show concrete examples for conventions that are easy to get wrong.",
+]
+
+
+[[check]]
+id = "anthropic.no-shouting"
+kind = "advisory_text"
+case_sensitive = true
+patterns = ["CRITICAL", "IMPORTANT:", "YOU MUST", "MUST ALWAYS", "NEVER EVER"]
+message = "Current Claude models follow instructions closely, so shouted rules can cause overcorrection. State them plainly; if a rule must always hold, enforce it in manny.toml ([paths] protected or [commands] blocked)."
+source = "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+[[check]]
+id = "anthropic.concise-instructions"
+kind = "max_lines"
+file = "AGENTS.md"
+max = 200
+message = "AGENTS.md is loaded into every session. Keep it short; move details into docs the agent can read on demand."
+source = "manny recommendation"
+
+[[check]]
+id = "anthropic.no-boilerplate"
+kind = "forbid_text"
+file = "AGENTS.md"
+patterns = ["you are a helpful assistant", "think step by step", "take a deep breath"]
+message = "Generic chat boilerplate adds tokens without changing coding behavior. Replace it with project-specific facts."
+source = "manny recommendation"

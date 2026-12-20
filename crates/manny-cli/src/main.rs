@@ -1,8 +1,9 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use manny_core::check::{check, Finding, Level};
+use manny_core::llm::Llm;
 use manny_core::sync::{init, sync, template_names};
-use manny_core::{events, policy, verify};
+use manny_core::{brainstorm, events, health, policy, verify};
 use serde_json::json;
 use std::io::Read;
 use std::path::PathBuf;
@@ -49,6 +50,50 @@ enum Cmd {
     },
     /// Post-turn gate: protected paths, secrets, drift, then [commands] verify. Exits 1 on any error.
     Verify,
+    /// Score the project against provider and security best-practice packs.
+    Health {
+        /// Also ask your LLM to find contradictions, vague rules and missing examples (spends tokens).
+        #[arg(long)]
+        deep: bool,
+        #[command(flatten)]
+        llm: LlmArg,
+    },
+    /// Download the latest best-practice packs into ~/.manny/packs.
+    Update {
+        #[arg(
+            long,
+            env = "MANNY_PACKS_URL",
+            default_value = "https://raw.githubusercontent.com/EDZ111/manny/main/packs"
+        )]
+        url: String,
+    },
+    /// Architecture, database and security interview; your LLM compiles it into ARCHITECTURE.md and manny.toml.
+    Brainstorm {
+        #[command(flatten)]
+        llm: LlmArg,
+        /// Replace an existing ARCHITECTURE.md.
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(clap::Args)]
+struct LlmArg {
+    /// Your LLM: claude, codex or gemini (their CLI), or http (MANNY_LLM_URL, MANNY_LLM_MODEL, MANNY_LLM_API_KEY).
+    #[arg(long = "llm", env = "MANNY_LLM")]
+    name: Option<String>,
+}
+
+impl LlmArg {
+    fn get(&self) -> Result<Llm> {
+        let name = self.name.as_deref().ok_or_else(|| {
+            anyhow::anyhow!(
+                "choose an LLM with --llm or MANNY_LLM: {}",
+                manny_core::llm::NAMES.join(", ")
+            )
+        })?;
+        Llm::from_name(name)
+    }
 }
 
 fn main() -> ExitCode {
@@ -91,6 +136,70 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 json!({ "kind": "verify", "project": root, "decision": if passed { "allow" } else { "block" } }),
             );
             return Ok(report(&findings));
+        }
+        Cmd::Health { deep, llm } => {
+            let cwd = std::env::current_dir()?;
+            let root = manny_core::config::find_root(&cwd).unwrap_or(cwd);
+            // Pick the LLM before running anything, so a bad --llm fails fast.
+            let llm = if deep { Some(llm.get()?) } else { None };
+            for p in health::health(&root)? {
+                println!("{} (pack {})  score {}", p.pack, p.version, p.score());
+                for r in &p.results {
+                    let mark = match r.level {
+                        Level::Ok => "ok  ",
+                        Level::Warn => "skip",
+                        Level::Error => "FAIL",
+                    };
+                    println!("  {mark}  {}: {}", r.id, r.message);
+                    if r.level == Level::Error {
+                        println!("        source: {}", r.source);
+                    }
+                }
+            }
+            if let Some(llm) = llm {
+                println!("deep review");
+                let findings = health::deep(&root, &llm)?;
+                if findings.is_empty() {
+                    println!("  ok    no contradictions, vague rules or missing examples found");
+                }
+                for f in findings {
+                    println!(
+                        "  {:<5} {}: {}\n        rule: {}",
+                        f.severity, f.kind, f.message, f.rule
+                    );
+                }
+            }
+        }
+        Cmd::Update { url } => {
+            for (name, version, changed) in health::update(&url)? {
+                println!(
+                    "{name} {version}{}",
+                    if changed {
+                        " (updated)"
+                    } else {
+                        " (up to date)"
+                    }
+                );
+            }
+        }
+        Cmd::Brainstorm { llm, force } => {
+            brainstorm::preflight(&here, force)?;
+            let llm = llm.get()?;
+            println!("Answer each question in one line (Enter to skip).\n");
+            let mut answers = Vec::new();
+            let stdin = std::io::stdin();
+            for (section, q) in brainstorm::QUESTIONS {
+                println!("[{section}] {q}");
+                let mut line = String::new();
+                stdin.read_line(&mut line)?;
+                answers.push(line.trim().to_string());
+            }
+            println!("\nAsking your LLM to compile the plan...");
+            let plan = llm.ask_json(&brainstorm::prompt(&answers))?;
+            for f in brainstorm::apply(&here, &plan)? {
+                println!("wrote {f}");
+            }
+            println!("Review both files, then run `manny sync` and `manny check --setup`.");
         }
     }
     Ok(ExitCode::SUCCESS)

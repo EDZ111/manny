@@ -12,7 +12,7 @@
 
 ## Status
 
-**Phases 1 and 2 are working:** `manny init`, `sync`, `check [--setup]`, `hook` and `verify`. Phases 3 and 4 are not built yet.
+**Phases 1–3 are working:** `manny init`, `sync`, `check [--setup]`, `hook`, `verify`, `health [--deep]`, `update` and `brainstorm`. Phase 4 (dashboard) is not built yet.
 
 ```sh
 cargo install --path crates/manny-cli   # installs the `manny` binary (must be on PATH for hooks)
@@ -20,7 +20,13 @@ cd your-project
 manny init --template rust-cli          # or: manny init --list
 manny check --setup                     # exits 1 on any error
 manny verify                            # run at the end of an agent's turn
+manny health                            # best-practice scorecard (zero tokens)
+manny health --deep --llm claude        # plus a semantic review by your own LLM
+manny brainstorm --llm claude           # architecture interview -> ARCHITECTURE.md + manny.toml
+manny update                            # fetch the latest best-practice packs
 ```
+
+`--llm` (or `MANNY_LLM`) picks your LLM: `claude`, `codex` or `gemini` runs that CLI non-interactively in an empty temporary directory; `http` calls any OpenAI-compatible endpoint using `MANNY_LLM_URL` (default: local Ollama, `http://localhost:11434/v1`), `MANNY_LLM_MODEL` and `MANNY_LLM_API_KEY`. manny never stores keys.
 
 `manny sync` never overwrites a file it did not create, or one edited by hand since the last sync, unless you pass `--force`.
 

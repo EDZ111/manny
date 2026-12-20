@@ -1,0 +1,43 @@
+# Agent and supply-chain security pack. Applies to every project.
+name = "security"
+version = "2026-12-20"
+guidance = [
+  "Rules must not tell agents to disable tests, skip hooks, or weaken security checks.",
+  "Secrets belong in the environment or a secret manager, never in instructions.",
+]
+
+
+[[check]]
+id = "security.protect-governance"
+kind = "require_protected"
+paths = ["manny.toml", "manny.lock", "AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".codex/config.toml", ".gemini/settings.json"]
+message = "Agents must not be able to rewrite their own rules or hooks."
+source = "manny recommendation"
+
+[[check]]
+id = "security.protect-secrets"
+kind = "require_protected"
+paths = [".env"]
+message = "Agents should never edit secret files."
+source = "manny recommendation"
+
+[[check]]
+id = "security.env-gitignored"
+kind = "gitignored"
+paths = [".env"]
+message = "Secret files must be gitignored so they can't be committed."
+source = "manny recommendation"
+
+[[check]]
+id = "security.block-history-rewrite"
+kind = "require_blocked"
+commands = ["git push --force"]
+message = "Block force-pushes so an agent can't rewrite shared history."
+source = "manny recommendation"
+
+[[check]]
+id = "security.no-secrets-in-instructions"
+kind = "no_secrets"
+files = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "manny.toml"]
+message = "Instruction files are sent to every model provider; keep keys and tokens out of them."
+source = "manny recommendation"

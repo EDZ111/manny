@@ -27,5 +27,5 @@ protected = [
 create_only = []
 
 [commands]
-blocked = ["git push --force", "rm -rf /", "cargo publish"]
+blocked = ["git push --force", "git push -f", "rm -rf /", "cargo publish"]
 verify = ["cargo fmt --check", "cargo clippy -- -D warnings", "cargo test"]

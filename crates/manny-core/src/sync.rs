@@ -113,7 +113,7 @@ fn render_agents_md(cfg: &Config) -> String {
     section(
         &mut s,
         "Protected paths",
-        "Never edit these files:",
+        "These hold your rules, hooks or secrets, so edits are blocked. If a task needs a change here, stop and ask the user to make it (rule changes go in manny.toml, then `manny sync`).",
         &cfg.paths.protected,
         true,
     );
@@ -199,8 +199,24 @@ pub fn template_names() -> Vec<&'static str> {
     TEMPLATES.iter().map(|(n, _)| *n).collect()
 }
 
+/// A built-in template with the project name filled in from the directory name.
+pub fn template(root: &Path, name: &str) -> Result<String> {
+    let Some((_, body)) = TEMPLATES.iter().find(|(n, _)| *n == name) else {
+        bail!(
+            "unknown template `{name}`; available: {}",
+            template_names().join(", ")
+        );
+    };
+    let project = std::fs::canonicalize(root)?
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "project".into());
+    // Quote through toml so odd directory names can't break the file.
+    Ok(body.replace("{{name}}", &toml::Value::String(project).to_string()))
+}
+
 /// Writes manny.toml from a built-in template, then syncs.
-pub fn init(root: &Path, template: &str) -> Result<Vec<String>> {
+pub fn init(root: &Path, template_name: &str) -> Result<Vec<String>> {
     let path = root.join(config::FILE);
     if path.exists() {
         bail!(
@@ -208,19 +224,7 @@ pub fn init(root: &Path, template: &str) -> Result<Vec<String>> {
             path.display()
         );
     }
-    let Some((_, body)) = TEMPLATES.iter().find(|(n, _)| *n == template) else {
-        bail!(
-            "unknown template `{template}`; available: {}",
-            template_names().join(", ")
-        );
-    };
-    let name = std::fs::canonicalize(root)?
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "project".into());
-    // Quote through toml so odd directory names can't break the file.
-    let body = body.replace("{{name}}", &toml::Value::String(name).to_string());
-    std::fs::write(&path, body)?;
+    std::fs::write(&path, template(root, template_name)?)?;
     let mut written = vec![config::FILE.to_string()];
     written.extend(sync(root, false)?);
     Ok(written)
