@@ -4,14 +4,43 @@
   "identifier": "dev.manny.app",
   "build": {
     "devUrl": "http://localhost:5173",
-    "frontendDist": "ui/dist"
+    "frontendDist": "ui/dist",
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "ui"
+    }
   },
   "app": {
-    "windows": [{ "label": "main", "title": "manny", "width": 1120, "height": 800 }],
+    "windows": [
+      {
+        "label": "main",
+        "title": "manny",
+        "width": 1120,
+        "height": 800
+      }
+    ],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost",
       "devCsp": null
     }
   },
-  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Keeps AI coding agents aligned",
+    "copyright": "Copyright (c) 2026 manny contributors. MIT License.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": []
+      }
+    }
+  }
 }

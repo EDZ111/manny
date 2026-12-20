@@ -226,18 +226,25 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 println!("wrote {}", file.display());
                 return Ok(ExitCode::SUCCESS);
             }
-            // Prefer the manny-app installed next to this binary, then PATH.
+            // Prefer the manny-app installed next to this binary, then the macOS installer's
+            // location, then PATH.
             let name = format!("manny-app{}", std::env::consts::EXE_SUFFIX);
-            let beside = std::env::current_exe()?.with_file_name(&name);
-            let app = if beside.exists() {
-                beside
-            } else {
-                PathBuf::from(&name)
-            };
+            let mut candidates = vec![std::env::current_exe()?.with_file_name(&name)];
+            if cfg!(target_os = "macos") {
+                let bundled = "Applications/manny.app/Contents/MacOS/manny-app";
+                candidates.push(PathBuf::from("/").join(bundled));
+                if let Some(home) = std::env::var_os("HOME") {
+                    candidates.push(PathBuf::from(home).join(bundled));
+                }
+            }
+            let app = candidates
+                .into_iter()
+                .find(|p| p.exists())
+                .unwrap_or_else(|| PathBuf::from(&name));
             std::process::Command::new(&app)
                 .arg(&root)
                 .spawn()
-                .map_err(|e| anyhow::anyhow!("cannot start {}: {e}. Install it with `cargo install --path crates/manny-app`.", app.display()))?;
+                .map_err(|e| anyhow::anyhow!("cannot start {}: {e}. Install it from the manny installer, or see the README to build it.", app.display()))?;
         }
         Cmd::Brainstorm { llm, force } => {
             brainstorm::preflight(&here, force)?;
