@@ -354,12 +354,12 @@ fn TimelineRow(
     let s = |k: &str| event[k].as_str().unwrap_or("").to_string();
     let (kind, decision, tool, target) = (s("kind"), s("decision"), s("tool"), s("target"));
     let when = ago(event["ts"].as_u64().unwrap_or(0));
-    let blocked = decision == "block";
+    let blocked = model::is_block(&decision);
     let shell = model::is_shell_tool(&tool);
-    let what = if kind == "verify" {
-        "verify".to_string()
-    } else {
+    let what = if kind == "hook" {
         s("agent")
+    } else {
+        kind.clone()
     };
     let target_shown = if kind == "verify" {
         "end-of-turn gate".to_string()

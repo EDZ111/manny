@@ -2,7 +2,7 @@ use manny_core::check::Level;
 use manny_core::config;
 use manny_core::policy::{actions, evaluate, patch_paths, relative, Action, Policy};
 use manny_core::sync::init;
-use manny_core::verify::{find_secret, verify};
+use manny_core::verify::{find_secret, new_violations, verify};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -191,5 +191,48 @@ fn verify_flags_protected_changes_and_secrets() {
         e.iter()
             .any(|m| m == "possible GitHub token in config.py:1"),
         "{e:?}"
+    );
+}
+
+#[test]
+fn watch_reports_each_violation_once_until_it_is_committed() {
+    let d = project();
+    let git = |args: &[&str]| {
+        let mut all = vec!["-c", "user.email=t@t", "-c", "user.name=t"];
+        all.extend_from_slice(args);
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&d)
+            .args(&all)
+            .status()
+            .unwrap()
+            .success())
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "init"]);
+    let mut seen = std::collections::HashSet::new();
+    assert!(new_violations(&d, &mut seen).unwrap().is_empty());
+
+    fs::write(d.join("AGENTS.md"), "tampered").unwrap();
+    fs::write(d.join("notes.txt"), "fine").unwrap();
+    let found = new_violations(&d, &mut seen).unwrap();
+    assert_eq!(
+        found.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
+        ["AGENTS.md"]
+    );
+    assert!(
+        new_violations(&d, &mut seen).unwrap().is_empty(),
+        "not repeated"
+    );
+
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "accept"]);
+    assert!(new_violations(&d, &mut seen).unwrap().is_empty());
+    fs::write(d.join("AGENTS.md"), "again").unwrap();
+    assert_eq!(
+        new_violations(&d, &mut seen).unwrap().len(),
+        1,
+        "reported again after commit"
     );
 }

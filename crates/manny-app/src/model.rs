@@ -32,6 +32,11 @@ pub fn is_shell_tool(tool: &str) -> bool {
     matches!(tool, "Bash" | "run_shell_command" | "shell")
 }
 
+/// A hook block, a failed verify, or a protected-path change seen by `manny watch`.
+pub fn is_block(decision: &str) -> bool {
+    matches!(decision, "block" | "violation")
+}
+
 pub fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -45,9 +50,9 @@ pub fn status(setup: &[Finding], health: &[PackResult], events: &[Value], now: u
     if setup.iter().any(|f| f.level == Level::Error) {
         return Level::Error;
     }
-    let recent_block = events
-        .iter()
-        .any(|e| e["decision"] == "block" && e["ts"].as_u64().unwrap_or(0) + 600 > now);
+    let recent_block = events.iter().any(|e| {
+        is_block(e["decision"].as_str().unwrap_or("")) && e["ts"].as_u64().unwrap_or(0) + 600 > now
+    });
     let failed_pack = health
         .iter()
         .flat_map(|p| &p.results)
@@ -197,6 +202,8 @@ mod tests {
         let old = json!({"decision": "block", "ts": t - 3600});
         assert_eq!(status(&[], &[], &[recent], t), Level::Warn);
         assert_eq!(status(&[], &[], &[old], t), Level::Ok);
+        let watched = json!({"decision": "violation", "ts": t - 5});
+        assert_eq!(status(&[], &[], &[watched], t), Level::Warn);
     }
 
     #[test]
