@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The dashboard window only calls manny's own commands.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

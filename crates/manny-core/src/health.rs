@@ -147,7 +147,7 @@ pub fn update(base_url: &str) -> Result<Vec<(String, String, bool)>> {
     Ok(out)
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct CheckResult {
     pub id: String,
     pub level: Level,
@@ -155,7 +155,7 @@ pub struct CheckResult {
     pub source: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct PackResult {
     pub pack: String,
     pub version: String,

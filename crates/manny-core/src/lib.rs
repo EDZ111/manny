@@ -3,6 +3,7 @@
 pub mod brainstorm;
 pub mod check;
 pub mod config;
+pub mod dashboard;
 pub mod events;
 pub mod health;
 pub mod llm;

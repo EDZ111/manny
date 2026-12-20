@@ -26,9 +26,17 @@ manny brainstorm --llm claude           # architecture interview -> ARCHITECTURE
 manny update                            # fetch the latest best-practice packs
 manny watch                             # log uncommitted changes to protected paths as they happen
 manny ui                                # open the desktop dashboard for this project
+manny ui --export report.html           # static, shareable HTML report (no app needed)
 ```
 
-The dashboard is a separate binary: `cargo install --path crates/manny-app`. On Linux it needs WebKitGTK and libappindicator (`libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev` on Debian/Ubuntu). It refreshes every 3 seconds and shows three tabs: Health & Readiness (pack scores and setup checks), Rule & Config Map (which files each agent loads, plus advisory vs. enforced rules), and Violation Timeline (hook events, where an allowed edit or command can be blocked with one click). Promoting a rule adds it to `manny.toml` and runs `manny sync`. The tray dot is green when everything passes, amber for warnings, failed best-practice checks or a block in the last 10 minutes, and red for drift or failed setup checks. Closing the window keeps manny in the tray; quit from the tray menu.
+The dashboard is a separate Tauri v2 app with a React + TypeScript frontend (in `crates/manny-app/ui`). It needs Node.js to build:
+
+```sh
+npm --prefix crates/manny-app/ui ci && npm --prefix crates/manny-app/ui run build
+cargo install --path crates/manny-app --features custom-protocol   # embeds ui/dist
+```
+
+For development with hot reload, run `npm --prefix crates/manny-app/ui run dev` in one terminal and `cargo run -p manny-app -- /path/to/project` in another: debug builds load the Vite dev server, so React edits show up without restarting. On Linux the app needs WebKitGTK and libappindicator (`libwebkit2gtk-4.1-dev libayatana-appindicator3-dev` on Debian/Ubuntu). It refreshes every 3 seconds and shows three tabs: Health & Readiness (pack scores and setup checks), Rule & Config Map (which files each agent loads, plus advisory vs. enforced rules), and Violation Timeline (hook events, where an allowed edit or command can be blocked with one click). Promoting a rule adds it to `manny.toml` and runs `manny sync`. The tray dot is green when everything passes, amber for warnings, failed best-practice checks or a block in the last 10 minutes, and red for drift or failed setup checks. Closing the window keeps manny in the tray; quit from the tray menu. `manny ui --export <file.html>` writes the same three views as one self-contained HTML file (inline styles and mascot, no scripts, times in UTC) that you can attach or share; it needs only the `manny` binary.
 
 `--llm` (or `MANNY_LLM`) picks your LLM: `claude`, `codex` or `gemini` runs that CLI non-interactively in an empty temporary directory; `http` calls any OpenAI-compatible endpoint using `MANNY_LLM_URL` (default: local Ollama, `http://localhost:11434/v1`), `MANNY_LLM_MODEL` and `MANNY_LLM_API_KEY`. manny never stores keys.
 
@@ -55,7 +63,7 @@ manny follows a strict split between **deterministic local code** and **Bring-Yo
 
 * **100% Deterministic Engine (Zero Tokens):** Scanning repos, resolving agent precedence, hashing lockfiles, verifying setup readiness, blocking forbidden edits/commands, and running post-turn verification are handled purely in Rust.
 * **BYO-LLM for Semantics Only:** Architecture brainstorming, deep healthchecks, contradiction detection, and plain-English explanations use the user's own LLM—either by invoking their existing local CLI (`claude`, `codex`, `gemini`) or calling an OpenAI-compatible / Ollama HTTP endpoint. No vendor lock-in, no managed API keys.
-* **Native Desktop UI:** Instead of a heavy Electron app, `manny-app` is a lightweight cross-platform Dioxus desktop app with a system tray status badge. `manny ui` launches it.
+* **Native Desktop UI:** Instead of a heavy Electron app, `manny-app` is a lightweight cross-platform Tauri v2 app (system web view, React + TypeScript UI) with a system tray status badge. `manny ui` launches it.
 
 ---
 
@@ -111,7 +119,7 @@ manny/
 └── crates/
     ├── manny-core/        # Config parser, agent resolvers, policy engine, lockfile, healthcheck, brainstorm compiler, BYO-LLM trait
     ├── manny-cli/         # `manny` binary (CLI commands, hook runner, file watcher)
-    └── manny-app/         # Dioxus desktop dashboard with system tray
+    └── manny-app/         # Tauri v2 desktop dashboard with system tray (React + TS in ui/)
 ```
 
 ### Core Crates
@@ -119,7 +127,7 @@ manny/
 * **CLI & Config:** `clap` (derive), `serde`, `serde_json`, `toml`
 * **Filesystem & Matching:** `ignore`, `globset`, `notify`, `sha2`
 * **Templating:** `minijinja`
-* **Desktop UI:** `dioxus` (desktop) with a system tray icon
+* **Desktop UI:** `tauri` v2 with a system tray icon; React + TypeScript frontend built with Vite
 * **HTTP:** `ureq` for OpenAI-compatible/Ollama endpoints and rule-pack updates
 
 ---
@@ -146,7 +154,7 @@ manny/
 * **Phase 1 — Core & Alignment:** Cargo workspace, `manny.toml` + `manny.lock` schema, Claude/Codex/Gemini resolution simulator, `manny init`, `manny sync`, and `manny check [--setup]`.
 * **Phase 2 — Deterministic Enforcement:** Policy engine (`globset` + command rules), `manny hook`, `manny verify`, and JSONL event logging.
 * **Phase 3 — BYO-LLM, Brainstorm & Healthcheck:** `LlmProvider` trait (local CLI passthrough + HTTP), provider & security TOML rule packs, `manny health [--deep]`, and `manny brainstorm` (system, DB, and security compiler).
-* **Phase 4 — Visual Desktop Dashboard (Dioxus):** Cross-platform Dioxus desktop app featuring the chef-manatee mascot, a live system tray status badge (green/amber/red), interactive Rule & Config Map, per-provider Health & Setup Readiness scorecard, and a live violation timeline with one-click hook promotion. `manny ui` launches `manny-app`; a static `--export <file.html>` report may come later.
+* **Phase 4 — Visual Desktop Dashboard (Tauri v2):** Cross-platform Tauri v2 desktop app with a React + TypeScript UI featuring the chef-manatee mascot, a live system tray status badge (green/amber/red), interactive Rule & Config Map, per-provider Health & Setup Readiness scorecard, and a live violation timeline with one-click hook promotion. `manny ui` launches `manny-app`; `manny ui --export <file.html>` writes a static report.
 
 ---
 
