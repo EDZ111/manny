@@ -1,0 +1,33 @@
+# manny.toml: the single source of truth for your AI coding agents.
+# Edit this file, then run `manny sync`.
+
+[project]
+name = {{name}}
+description = ""
+
+[agents]
+claude = true
+codex = true
+gemini = true
+
+[rules]
+# Advisory instructions, compiled into AGENTS.md.
+advisory = [
+  "Keep changes small and focused on the task.",
+  "Run the verify commands before saying you are done.",
+]
+
+[paths]
+# Agents must not edit these.
+protected = [
+  "manny.toml", "manny.lock", "AGENTS.md", "CLAUDE.md",
+  ".claude/**", ".codex/**", ".gemini/**",
+  ".env", ".env.*",
+]
+# Agents may add new files here but never change existing ones.
+create_only = []
+
+[commands]
+blocked = ["git push --force", "rm -rf /"]
+# Commands that must pass before a task is done. `manny check --setup` requires at least one.
+verify = []

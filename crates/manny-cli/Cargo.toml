@@ -1,0 +1,15 @@
+[package]
+name = "manny-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description.workspace = true
+
+[[bin]]
+name = "manny"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+manny-core = { path = "../manny-core" }

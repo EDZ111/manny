@@ -1,0 +1,140 @@
+# manny
+
+<p align="center"><img src="assets/mascot.png" alt="manny, a manatee in a chef's hat" width="200"></p>
+
+> Calm, deterministic governance for AI coding agents.
+
+**Mascot & Symbol:** A friendly manatee wearing a white chef's hat (`assets/mascot.png`) — calm, steady, and keeping the kitchen in order.
+
+**manny** is a cross-platform Rust CLI and local visual dashboard that keeps AI coding agents (**Claude Code**, **Codex**, and **Gemini CLI**) aligned across all your repositories. It helps you architect and harden new projects before writing code, turns advisory Markdown instructions into deterministic, code-enforced guardrails, and audits your project rules against updatable provider best practices.
+
+---
+
+## Status
+
+**Phase 1 (Core & Alignment) is working:** `manny init`, `manny sync` and `manny check [--setup]`. Later phases are not built yet.
+
+```sh
+cargo install --path crates/manny-cli   # installs the `manny` binary
+cd your-project
+manny init --template rust-cli          # or: manny init --list
+manny check --setup                     # exits 1 on any error
+```
+
+`manny sync` never overwrites a file it did not create, or one edited by hand since the last sync, unless you pass `--force`.
+
+---
+
+## 1. The Problem
+
+Working with multiple AI coding agents across multiple repositories creates four recurring failures:
+
+1. **Weak Project Foundations:** AI-generated codebases often drift in the first 30 minutes because system architecture, database paradigms, and security boundaries are left implicit—so agents fill in the gaps with inconsistent guesses.
+2. **Silent Config Drift:** Each agent resolves instruction files differently (`CLAUDE.md` shadowing `AGENTS.md`, Codex truncating at `project_doc_max_bytes`, Gemini CLI ignoring `AGENTS.md` without `.gemini/settings.json`). Projects silently diverge.
+3. **Advisory Rules Aren't Enforced:** Rules written in `AGENTS.md` (e.g., *"Never edit generated files"*, *"Always run tests"*) are only suggestions. Under long sessions or compaction, models violate them.
+4. **Stale Best Practices:** Anthropic, OpenAI, and Google regularly update their prompting and context-engineering guidelines. Manually auditing and refactoring every repo to keep up is tedious and rarely happens.
+
+---
+
+## 2. Core Philosophy
+
+manny follows a strict split between **deterministic local code** and **Bring-Your-Own-LLM (BYO-LLM)**:
+
+* **100% Deterministic Engine (Zero Tokens):** Scanning repos, resolving agent precedence, hashing lockfiles, verifying setup readiness, blocking forbidden edits/commands, and running post-turn verification are handled purely in Rust.
+* **BYO-LLM for Semantics Only:** Architecture brainstorming, deep healthchecks, contradiction detection, and plain-English explanations use the user's own LLM—either by invoking their existing local CLI (`claude`, `codex`, `gemini`) or calling an OpenAI-compatible / Ollama HTTP endpoint. No vendor lock-in, no managed API keys.
+* **Local-First Visual UI:** Instead of a heavy Electron app, `manny serve` spins up a localhost-only server (`127.0.0.1`, auto-shutdown on idle) serving a self-contained HTML/JS dashboard that can also be exported as a single shareable `.html` snapshot.
+
+---
+
+## 3. Key Features
+
+### A. Spec-Driven Project Brainstorming (`brainstorm`)
+A structured, BYO-LLM interview for new projects that compiles architectural decisions directly into `ARCHITECTURE.md` and deterministic rules in `manny.toml`:
+* **System Architecture:** Walks through concrete trade-offs (monolith vs. modular monolith vs. microservices; sync REST/RPC vs. event-driven; state boundaries; explicit non-goals) and generates module-boundary rules.
+* **Database Architecture:** Compares paradigms against actual access patterns (relational/normalized, document, event-sourced, local-first; multi-tenancy and migration strategies) and locks in schema guardrails (e.g., create-only `migrations/` rules, blocking destructive resets).
+* **Two-Layer Security & Threat Modeling:**
+  * *Application Security:* Auth/session model, secret management, input validation boundaries, and least-privilege DB roles.
+  * *Agent & Supply-Chain Security:* Protects `manny.toml` and agent rule files from agent self-modification, enforces least-privilege tool/MCP configs, hardens dependencies (e.g., cooldown/pinning checks), and prevents agents from deleting or weakening security tests.
+* **Deterministic Setup Readiness Gate (`manny check --setup`):** Verifies in pure Rust that `.env` is gitignored and blocked, rule files are locked, runnable test/lint commands exist for `manny verify`, and all agent configs are compiled and hashed in `manny.lock` before coding begins.
+
+### B. Single Source of Truth & Alignment (`sync` / `check`)
+* Define project rules, protected paths, and verification commands once in `manny.toml`.
+* Compile aligned outputs for all three agents: `AGENTS.md`, `CLAUDE.md` (with `@AGENTS.md`), `.claude/settings.json`, `.codex/config.toml`, and `.gemini/settings.json`.
+* Track generated files in `manny.lock` to detect manual drift immediately.
+* Simulate each agent's exact file-resolution rules to catch shadowing, byte-limit truncation, and missing mappings.
+
+### C. Deterministic Policy Engine (`hook` / `verify` / `watch`)
+* **Pre-Action Hooks (`manny hook`):** Wired into agent hooks (e.g., Claude Code `PreToolUse`). Evaluates target file globs, create-only rules, and blocked shell commands in milliseconds, exiting with a blocking code when violated.
+* **Post-Turn Verification (`manny verify`):** Deterministic "done" gate that inspects `git diff` against protected paths, scans for secrets, and runs required build/lint/test commands.
+* **Violation Telemetry:** Logs every allow/warn/block event as a JSON line to `~/.manny/events.jsonl` for live inspection in the dashboard.
+
+### D. Updatable Provider & Security Healthcheck (`health` / `update`)
+* **Versioned Rule Packs:** Provider and security guidelines (`anthropic.toml`, `codex.toml`, `gemini.toml`, `security.toml`) are stored as lightweight, updatable TOML packs fetched via `manny update`.
+* **Tier 1 (Deterministic, Instant):** Checks context bloat, missing verification commands, advisory-only `"NEVER/MUST"` rules lacking hooks, deprecated prompt boilerplate, security hygiene, and config parity.
+* **Tier 2 (Semantic, Optional `--deep`):** Sends `AGENTS.md` + current rule pack excerpts to the user's LLM with a strict JSON schema to flag contradictions, vague/over-brittle rules ("right altitude"), and missing concrete examples.
+
+### E. Project Templating (`init`)
+* Define reusable stack templates (e.g., `rust-cli`, `nextjs-pnpm`, `python-api`) containing canonical `manny.toml` rules, `AGENTS.md` sections, and shared Agent Skills.
+* Scaffold a fully aligned, hook-wired repo in one command.
+
+### F. Visual Dashboard (`serve`)
+* **Rule & Config Map:** Visual graph showing which files each agent loads, where shadowing/truncation occurs, and which rules are *Advisory* (amber) vs. *Enforced* (green).
+* **Health & Readiness Scorecard:** Per-provider scores (Claude / Codex / Gemini) and setup readiness checks with source links, dates, and one-click patches.
+* **Violation Timeline:** Live feed of blocked or missed rules with a button to promote advisory rules into blocking hooks.
+
+---
+
+## 4. Architecture & Tech Stack
+
+Single cross-platform Rust workspace compiling to one static binary (macOS, Linux, Windows):
+
+```text
+manny/
+├── Cargo.toml
+├── assets/                # Mascot icon (chef manatee) & branding assets
+├── packs/                 # Default provider & security best-practice TOML packs
+├── templates/             # Built-in starter project templates
+└── crates/
+    ├── manny-core/        # Config parser, agent resolvers, policy engine, lockfile, healthcheck, brainstorm compiler, BYO-LLM trait
+    ├── manny-ui/          # Self-contained HTML/CSS/JS dashboard assets (embedded at compile time)
+    └── manny-cli/         # `manny` binary (CLI commands, hook runner, file watcher, localhost server)
+```
+
+### Core Crates
+
+* **CLI & Config:** `clap` (derive), `serde`, `serde_json`, `toml`
+* **Filesystem & Matching:** `ignore`, `globset`, `notify`, `sha2`
+* **Templating:** `minijinja`
+* **Local Server & HTTP:** `axum` (or `tiny_http`) for `127.0.0.1` dashboard, `reqwest` for OpenAI-compatible/Ollama endpoints and rule-pack updates
+
+---
+
+## 5. CLI Surface
+
+| Command | Description |
+| --- | --- |
+| `manny brainstorm` | Interactive BYO-LLM architecture, DB, and security interview that compiles into `ARCHITECTURE.md` and `manny.toml`. |
+| `manny init [--template <name>]` | Scaffold a new project with aligned agent configs and hooks. |
+| `manny sync` | Compile `manny.toml` into agent-specific files and update `manny.lock`. |
+| `manny check [path] [--setup]` | Fast, zero-token check for config drift, shadowing, lockfile mismatches, and setup readiness. |
+| `manny health [--deep]` | Run provider & security healthcheck (Tier 1 deterministic + optional Tier 2 BYO-LLM). |
+| `manny hook --agent <name>` | Deterministic hook evaluator reading tool payloads from `stdin`. |
+| `manny verify` | Run post-turn deterministic verification (git diff boundaries, secrets, tests). |
+| `manny watch` | Watch active repositories for protected-path changes and log violations. |
+| `manny serve [--export <file>]` | Launch the local visual dashboard on `127.0.0.1` (or export a static HTML report). |
+| `manny update` | Fetch the latest provider and security rule packs. |
+
+---
+
+## 6. Roadmap
+
+* **Phase 1 — Core & Alignment:** Cargo workspace, `manny.toml` + `manny.lock` schema, Claude/Codex/Gemini resolution simulator, `manny init`, `manny sync`, and `manny check [--setup]`.
+* **Phase 2 — Deterministic Enforcement:** Policy engine (`globset` + command rules), `manny hook`, `manny verify`, and JSONL event logging.
+* **Phase 3 — BYO-LLM, Brainstorm & Healthcheck:** `LlmProvider` trait (local CLI passthrough + HTTP), provider & security TOML rule packs, `manny health [--deep]`, and `manny brainstorm` (system, DB, and security compiler).
+* **Phase 4 — Visual Dashboard:** Embedded single-file HTML/JS UI featuring the chef-manatee mascot, `manny serve` localhost server with idle auto-shutdown, violation timeline, and static `.html` export.
+
+---
+
+## License
+
+[MIT](LICENSE)

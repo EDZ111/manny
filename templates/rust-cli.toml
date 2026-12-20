@@ -1,0 +1,31 @@
+# manny.toml: the single source of truth for your AI coding agents.
+# Edit this file, then run `manny sync`.
+
+[project]
+name = {{name}}
+description = "A Rust command-line tool."
+
+[agents]
+claude = true
+codex = true
+gemini = true
+
+[rules]
+advisory = [
+  "Keep changes small and focused on the task.",
+  "Return errors with context instead of calling unwrap() outside tests.",
+  "Add a test for every bug fix.",
+  "Run the verify commands before saying you are done.",
+]
+
+[paths]
+protected = [
+  "manny.toml", "manny.lock", "AGENTS.md", "CLAUDE.md",
+  ".claude/**", ".codex/**", ".gemini/**",
+  ".env", ".env.*",
+]
+create_only = []
+
+[commands]
+blocked = ["git push --force", "rm -rf /", "cargo publish"]
+verify = ["cargo fmt --check", "cargo clippy -- -D warnings", "cargo test"]
