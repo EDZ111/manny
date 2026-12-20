@@ -98,13 +98,16 @@ export interface Proposal {
   create_only: string[];
   blocked: string[];
   verify: string[];
-  plan: unknown;
-  architecture: unknown;
+  system: SystemGraph;
   database: string;
 }
-export interface Applied { wrote: string[]; draw_error: string | null }
-/** `map` is the drawn map's modification time (ms), or null if none is drawn. */
-export interface Diagrams { blueprint: boolean; map: number | null; database: string }
+/** The system diagram as the LLM describes it; manny lays it out into a .drawio file. */
+export interface SystemGraph {
+  nodes: { id: string; label: string; kind: string; tech: string }[];
+  edges: { from: string; to: string; label: string }[];
+}
+/** `system` and `current` are the .drawio files' modification times (ms), or null if missing. */
+export interface Diagrams { system: number | null; current: number | null; database: string; current_database: string }
 export const brainstormChat = (llmName: string, history: Msg[]) => invoke<string>("brainstorm_chat", { llmName, history });
 export const brainstormPropose = (llmName: string, history: Msg[], choice: Choice | null) =>
   invoke<Proposal>("brainstorm_propose", { llmName, history, choice });
@@ -121,15 +124,15 @@ export interface Choice {
 }
 export const brainstormOptions = (llmName: string, history: Msg[]) => invoke<Choice[]>("brainstorm_options", { llmName, history });
 export interface Issue { severity: string; title: string; detail: string; files: string[] }
-export interface Review { summary: string; issues: Issue[]; plan: unknown; architecture: unknown; database: string }
+export interface Review { summary: string; issues: Issue[]; system: SystemGraph; database: string }
 export const currentArchitecture = () => invoke<{ has_code: boolean; current: string }>("current_architecture");
 export const reviewArchitecture = (llmName: string) => invoke<Review>("review_architecture", { llmName });
-export const saveArchitectureReview = (review: Review, llmName: string) =>
-  invoke<Applied>("save_architecture_review", { review, llmName });
-export const brainstormApply = (plan: Proposal, llmName: string) => invoke<Applied>("brainstorm_apply", { plan, llmName });
+/** Both resolve to the files written. */
+export const saveArchitectureReview = (review: Review) => invoke<string[]>("save_architecture_review", { review });
+export const brainstormApply = (plan: Proposal) => invoke<string[]>("brainstorm_apply", { plan });
 export const diagrams = () => invoke<Diagrams>("diagrams");
-/** Resolves to floorplan's report if it rejected the blueprint, else null. */
-export const drawDiagrams = (llmName: string | null) => invoke<string | null>("draw_diagrams", { llmName });
+/** Opens a .drawio file in the OS's draw.io app; rejects with how to get one if none is installed. */
+export const openDiagram = (which: "system" | "current") => invoke<void>("open_diagram", { which });
 
 // Ask manny.
 export interface RuleLists { advisory: string[]; protected: string[]; create_only: string[]; blocked: string[]; verify: string[] }

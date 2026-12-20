@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; frame-src floorplan: http://floorplan.localhost",
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; frame-src drawio: http://drawio.localhost",
       "devCsp": null
     }
   },
@@ -45,7 +45,7 @@
       }
     },
     "resources": {
-      "../../vendor/floorplan/": "floorplan/"
+      "../../vendor/drawio/viewer-static.min.js": "drawio/viewer-static.min.js", "../../vendor/drawio/LICENSE": "drawio/LICENSE"
     }
   }
 }

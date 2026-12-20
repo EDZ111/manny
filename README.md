@@ -216,18 +216,18 @@ endpoint, as in Settings), seeded with docs/PROJECT.md. CLIs run in an empty fol
 sees only the brief and the chat, and changes nothing. **Propose architecture** drafts:
 
 - ARCHITECTURE.md and rules, paths and commands for manny.toml;
-- a system map: a [floorplan](https://github.com/haydenschmitty/floorplan) blueprint in
-  `docs/diagrams/plan.json` and `architecture.json`;
+- a system map: a [draw.io](https://www.drawio.com) file, `docs/diagrams/system.drawio`;
 - a database diagram: Mermaid in `docs/diagrams/database.mmd`.
 
-You edit or untick anything, then Apply. manny writes only what you kept and draws the map
-(Node.js 18+ needed). If floorplan rejects the blueprint, the LLM gets one try to fix it. The
-**Diagrams** tab shows the map in an isolated frame with no network access, and the database
-diagram. Edit the files in docs/diagrams and press Redraw. floorplan's output, `floorplan/`, keeps
-itself out of git.
+You edit or untick anything, then Apply. manny writes only what you kept: the LLM describes the
+parts and their connections, and manny lays them out left to right. Importing an existing
+project's code writes the current system to `current.drawio` and `current-database.mmd`
+instead, so a proposal never overwrites it. The **Diagrams** tab shows both in an isolated frame
+with no network access. **Open in draw.io** opens the file in your draw.io app (the free
+[desktop app](https://www.drawio.com), or drop the file on app.diagrams.net) to move boxes or add
+parts; manny shows the saved changes when you switch back.
 
-floorplan is vendored in `vendor/floorplan` (MIT, with elkjs under EPL-2.0 and the fonts under the
-SIL OFL); see `vendor/floorplan/VENDORED.md`.
+The draw.io viewer is vendored in `vendor/drawio` (Apache-2.0, from jgraph/drawio v33.0.6).
 
 ## Monitoring and Ask manny
 

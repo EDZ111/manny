@@ -1,29 +1,27 @@
 //! Brainstorming a project with the user's own LLM, compiled into ARCHITECTURE.md plus rules
 //! merged into manny.toml. `manny brainstorm` runs a fixed interview; the app runs a free chat
-//! whose proposal also carries diagrams: a floorplan blueprint of the system and a Mermaid
-//! diagram of the database.
+//! whose proposal also carries diagrams: a draw.io diagram of the system and a Mermaid diagram
+//! of the database.
 //!
 //! CLIs run through [`Llm`], in an empty folder: the agent sees only the prompt and writes
 //! nothing. manny writes the files, and only what the user accepted.
 
 use crate::config;
+use crate::drawio::{self, Graph};
 use crate::llm::Llm;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::fmt::Write;
 use std::path::Path;
 use std::process::Command;
 
 pub const ARCHITECTURE_FILE: &str = "ARCHITECTURE.md";
-/// floorplan blueprint sources (committed). floorplan's own output folder ignores itself in git.
-pub const PLAN_FILE: &str = "docs/diagrams/plan.json";
-pub const ARCH_JSON_FILE: &str = "docs/diagrams/architecture.json";
+/// The planned system (from an applied proposal) and the current one (from an import) are kept
+/// apart, so applying a proposal never replaces the map of what exists.
+pub const SYSTEM_FILE: &str = "docs/diagrams/system.drawio";
 pub const DATABASE_FILE: &str = "docs/diagrams/database.mmd";
-pub const MAP_FILE: &str = "floorplan/index.html";
-
-const BLUEPRINT_DOC: &str = include_str!("../../../vendor/floorplan/references/blueprint.md");
-const SCHEMA_DOC: &str = include_str!("../../../vendor/floorplan/references/schema.md");
+pub const CURRENT_SYSTEM_FILE: &str = "docs/diagrams/current.drawio";
+pub const CURRENT_DATABASE_FILE: &str = "docs/diagrams/current-database.mmd";
 
 /// (section, question)
 pub const QUESTIONS: &[(&str, &str)] = &[
@@ -49,10 +47,8 @@ pub struct Plan {
     pub create_only: Vec<String>,
     pub blocked: Vec<String>,
     pub verify: Vec<String>,
-    /// floorplan plan.json: planned files, endpoints and screens.
-    pub plan: Value,
-    /// floorplan architecture.json: parts and outside services.
-    pub architecture: Value,
+    /// The parts of the system and how they talk, drawn into a draw.io file.
+    pub system: Graph,
     /// Mermaid erDiagram of the saved data.
     pub database: String,
 }
@@ -128,7 +124,13 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<Vec<String>> {
     config::add_to_lists(root, &additions)?;
     std::fs::write(root.join(ARCHITECTURE_FILE), &plan.architecture_md)?;
     let mut wrote = vec![config::FILE.to_string(), ARCHITECTURE_FILE.to_string()];
-    wrote.extend(write_diagrams(root, plan)?);
+    wrote.extend(write_diagrams(
+        root,
+        &plan.system,
+        &plan.database,
+        SYSTEM_FILE,
+        DATABASE_FILE,
+    )?);
     Ok(wrote)
 }
 
@@ -138,26 +140,22 @@ fn write_file(root: &Path, rel: &str, text: &str) -> Result<()> {
     std::fs::write(&path, text).with_context(|| format!("cannot write {rel}"))
 }
 
-/// Writes the blueprint (only when both halves are there) and the database diagram.
-fn write_diagrams(root: &Path, plan: &Plan) -> Result<Vec<String>> {
+/// Writes the system diagram and the database diagram, each only when there is one.
+fn write_diagrams(
+    root: &Path,
+    system: &Graph,
+    database: &str,
+    system_file: &str,
+    db_file: &str,
+) -> Result<Vec<String>> {
     let mut wrote = vec![];
-    if plan.plan.is_object() && plan.architecture.is_object() {
-        write_file(
-            root,
-            PLAN_FILE,
-            &(serde_json::to_string_pretty(&plan.plan)? + "\n"),
-        )?;
-        let arch = serde_json::to_string_pretty(&plan.architecture)? + "\n";
-        write_file(root, ARCH_JSON_FILE, &arch)?;
-        wrote.extend([PLAN_FILE.to_string(), ARCH_JSON_FILE.to_string()]);
+    if !system.is_empty() {
+        write_file(root, system_file, &drawio::to_xml(system))?;
+        wrote.push(system_file.to_string());
     }
-    if !plan.database.trim().is_empty() {
-        write_file(
-            root,
-            DATABASE_FILE,
-            &(plan.database.trim().to_string() + "\n"),
-        )?;
-        wrote.push(DATABASE_FILE.to_string());
+    if !database.trim().is_empty() {
+        write_file(root, db_file, &(database.trim().to_string() + "\n"))?;
+        wrote.push(db_file.to_string());
     }
     Ok(wrote)
 }
@@ -221,63 +219,24 @@ pub fn propose(root: &Path, llm: &Llm, history: &[Msg], choice: Option<&Choice>)
     let prompt = format!(
         "You are a software architect. Turn the project brief and brainstorm below into decisions. \
          Decisions made in the brainstorm win over the brief. Where something is open, pick a sensible default \
-         and say so under \"Open questions\" and in plan.assumptions.\n\n{}\n\n\
+         and say so under \"Open questions\".\n\n{}\n\n\
          Reply with only a JSON object, no prose:\n{{\n{RULE_FIELDS},\n\
-         \x20 \"plan\": {{ a floorplan blueprint plan.json with \"source\": \"docs/PROJECT.md\" (reference below) }},\n\
-         \x20 \"architecture\": {{ the matching floorplan architecture.json (reference below) }},\n\
+         \x20 \"system\": the planned system's parts and how they talk, as {SYSTEM_HINT},\n\
          \x20 \"database\": \"a Mermaid erDiagram of the saved data, starting with 'erDiagram'; empty if nothing is saved\"\n}}\n\
          Use plain language, no CRITICAL/MUST emphasis.\n\n\
-         {refs}\n\n# floorplan blueprint reference\n\n{BLUEPRINT_DOC}\n\n# floorplan architecture.json reference\n\n{SCHEMA_DOC}",
+         {refs}",
         ctx
     );
     llm.ask_json(&prompt)
 }
 
-/// Draws the blueprint into floorplan/index.html with the floorplan engine in `engine` (its
-/// scripts/ and assets/). Needs Node 18+. On failure the error carries floorplan's report.
-pub fn draw(root: &Path, engine: &Path) -> Result<()> {
-    if !root.join(PLAN_FILE).is_file() || !root.join(ARCH_JSON_FILE).is_file() {
-        bail!("no blueprint yet: brainstorm, then accept a proposal with diagrams");
-    }
-    let run = |script: &str, args: &[&str]| -> Result<()> {
-        let out = Command::new("node")
-            .arg(engine.join("scripts").join(script))
-            .arg(root)
-            .args(args)
-            .current_dir(root)
-            .output()
-            .context("cannot run `node`: install Node.js 18 or newer to draw diagrams")?;
-        if !out.status.success() {
-            bail!(
-                "floorplan's {script} rejected the blueprint:\n{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
-        }
-        Ok(())
-    };
-    run("plan.mjs", &["--plan", PLAN_FILE])?;
-    run("build.mjs", &["--arch", ARCH_JSON_FILE])
-}
-
-/// Sends floorplan's report back to the LLM, writes its corrected blueprint and draws again.
-pub fn repair(root: &Path, engine: &Path, llm: &Llm, report: &str) -> Result<()> {
-    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
-    let prompt = format!(
-        "floorplan rejected this blueprint. Fix every problem in its report and change nothing else. \
-         Reply with only a JSON object, no prose: {{\"plan\": {{...}}, \"architecture\": {{...}}}}\n\n\
-         # floorplan's report\n\n{report}\n\n# plan.json\n\n{}\n\n# architecture.json\n\n{}\n\n\
-         # floorplan blueprint reference\n\n{BLUEPRINT_DOC}\n\n# floorplan architecture.json reference\n\n{SCHEMA_DOC}",
-        read(PLAN_FILE),
-        read(ARCH_JSON_FILE)
-    );
-    let fix: Plan = llm.ask_json(&prompt)?;
-    if !fix.plan.is_object() || !fix.architecture.is_object() {
-        bail!("the LLM's fix has no plan or architecture");
-    }
-    write_diagrams(root, &fix)?;
-    draw(root, engine)
-}
+/// How the LLM describes a system diagram ([`Graph`]).
+const SYSTEM_HINT: &str = concat!(
+    "{\"nodes\": [{\"id\": \"api\", \"label\": \"Orders API\", \"kind\": \"user|client|service|database|queue|storage|external\", \"tech\": \"e.g. Laravel 12\"}], ",
+    "\"edges\": [{\"from\": \"web\", \"to\": \"api\", \"label\": \"what flows, e.g. REST/JSON\"}]}. ",
+    "Between 3 and 15 nodes: who uses it, the apps, the services, data stores, queues and outside services; ",
+    "edges point from the caller to what it calls"
+);
 
 /// The imported description of the existing system and its issues.
 pub const CURRENT_FILE: &str = "docs/architecture/current.md";
@@ -492,8 +451,7 @@ pub struct Issue {
 pub struct Review {
     pub summary: String,
     pub issues: Vec<Issue>,
-    pub plan: Value,
-    pub architecture: Value,
+    pub system: Graph,
     pub database: String,
 }
 
@@ -518,11 +476,10 @@ pub fn review(root: &Path, llm: &Llm) -> Result<Review> {
          Reply with only a JSON object, no prose:\n{{\n\
          \x20 \"summary\": \"Markdown: Overview, Components, Data, External services, Deployment, Unknowns\",\n\
          \x20 \"issues\": [{{\"severity\": \"high|medium|low\", \"title\": \"short\", \"detail\": \"why it matters and what to do\", \"files\": [\"paths\"]}}],\n\
-         \x20 \"plan\": {{ a floorplan blueprint plan.json of the CURRENT system, \"source\": \"docs/architecture/current.md\" }},\n\
-         \x20 \"architecture\": {{ the matching floorplan architecture.json }},\n\
+         \x20 \"system\": the CURRENT system's parts and how they talk, as {SYSTEM_HINT},\n\
          \x20 \"database\": \"a Mermaid erDiagram of the current data, starting with 'erDiagram'; empty if none\"\n}}\n\
          Most serious issues first. Plain language, no CRITICAL/MUST emphasis.\n\n\
-         {refs}\n\n# floorplan blueprint reference\n\n{BLUEPRINT_DOC}\n\n# floorplan architecture.json reference\n\n{SCHEMA_DOC}",
+         {refs}",
         brief.trim()
     );
     llm.ask_json(&prompt)
@@ -556,12 +513,10 @@ pub fn save_review(root: &Path, r: &Review) -> Result<Vec<String>> {
     let mut wrote = vec![CURRENT_FILE.to_string()];
     wrote.extend(write_diagrams(
         root,
-        &Plan {
-            plan: r.plan.clone(),
-            architecture: r.architecture.clone(),
-            database: r.database.clone(),
-            ..Default::default()
-        },
+        &r.system,
+        &r.database,
+        CURRENT_SYSTEM_FILE,
+        CURRENT_DATABASE_FILE,
     )?);
     Ok(wrote)
 }

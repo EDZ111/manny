@@ -97,14 +97,12 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
       setReview(await reviewArchitecture(llm)),
     );
   const saveReview = (r: Review) =>
-    run("Saving the current architecture and drawing it…", async () => {
-      const res = await saveArchitectureReview(r, llm);
+    run("Saving the current architecture…", async () => {
+      const wrote = await saveArchitectureReview(r);
       put(root, { review: null, current: await currentArchitecture() });
       setNotice({
-        ok: !res.draw_error,
-        text: res.draw_error
-          ? `Wrote ${res.wrote.join(", ")}. The map could not be drawn:\n${res.draw_error}`
-          : `Saved the current architecture (${res.wrote.join(", ")}). Its diagrams are on the Diagrams tab. Next: describe what you want to build or change.`,
+        ok: true,
+        text: `Saved the current architecture (${wrote.join(", ")}). Its diagrams are on the Diagrams tab. Next: describe what you want to build or change.`,
       });
     });
   const proposeOptions = () =>
@@ -182,16 +180,11 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
           busy={!!busy}
           onCancel={() => setProposal(null)}
           onApply={(p) =>
-            run("Writing files and drawing the diagrams…", async () => {
-              const r = await brainstormApply(p, llm);
+            run("Writing files…", async () => {
+              const wrote = await brainstormApply(p);
               setProposal(null);
-              setNotice({
-                ok: !r.draw_error,
-                text: r.draw_error
-                  ? `Wrote ${r.wrote.join(", ")}. The map could not be drawn:\n${r.draw_error}`
-                  : `Applied. Wrote ${r.wrote.join(", ")} and synced the agent files.`,
-              });
-              if (!r.draw_error && (p.plan || p.database)) onDiagrams();
+              setNotice({ ok: true, text: `Applied. Wrote ${wrote.join(", ")} and synced the agent files.` });
+              if (p.system.nodes.length || p.database) onDiagrams();
             })
           }
         />
@@ -271,8 +264,9 @@ function ReviewPanel({ review, busy, onSave, onCancel }: { review: Review; busy:
         </>
       )}
       <p className="muted">
-        Save writes docs/architecture/current.md{review.plan ? ", a system map of the code as it is" : ""}
-        {review.database.trim() ? " and this data model" : ""} (shown on the Diagrams tab). Proposals start from it.
+        Save writes docs/architecture/current.md
+        {review.system.nodes.length ? `, a draw.io map of the ${review.system.nodes.length} parts it found` : ""}
+        {review.database.trim() ? " and this data model" : ""} (shown on the Diagrams tab as the current system). Proposals start from it.
       </p>
       <div className="row">
         <button type="button" onClick={() => onSave({ ...review, summary, issues: review.issues.filter((_, n) => !dropped.has(n)) })} disabled={busy || !summary.trim()}>
@@ -361,8 +355,8 @@ function ProposalReview({
 }) {
   const [md, setMd] = useState(proposal.architecture_md);
   const [picked, setPicked] = useState(() => new Set(LISTS.flatMap(([k]) => proposal[k].map((v) => `${k}:${v}`))));
-  const hasBlueprint = !!proposal.plan && !!proposal.architecture;
-  const [blueprint, setBlueprint] = useState(hasBlueprint);
+  const parts = proposal.system.nodes.length;
+  const [withSystem, setWithSystem] = useState(parts > 0);
   const [database, setDatabase] = useState(proposal.database);
   const [withDb, setWithDb] = useState(!!proposal.database.trim());
 
@@ -376,10 +370,7 @@ function ProposalReview({
   const accepted = (): Proposal => {
     const p: Proposal = { ...proposal, architecture_md: md, database: withDb ? database : "" };
     for (const [k] of LISTS) p[k] = proposal[k].filter((v) => picked.has(`${k}:${v}`));
-    if (!blueprint) {
-      p.plan = null;
-      p.architecture = null;
-    }
+    if (!withSystem) p.system = { nodes: [], edges: [] };
     return p;
   };
 
@@ -401,8 +392,8 @@ function ProposalReview({
       <fieldset>
         <legend>Diagrams</legend>
         <label className="check">
-          <input type="checkbox" checked={blueprint} disabled={!hasBlueprint} onChange={(e) => setBlueprint(e.target.checked)} />
-          System map of the planned system{hasBlueprint ? "" : ": none proposed"} (parts, files and routes), saved in docs/diagrams/
+          <input type="checkbox" checked={withSystem} disabled={!parts} onChange={(e) => setWithSystem(e.target.checked)} />
+          System map of the planned system{parts ? ` (${parts} parts: ${proposal.system.nodes.map((n) => n.label).join(", ")})` : ": none proposed"}, saved as a draw.io file in docs/diagrams/system.drawio
         </label>
         <label className="check">
           <input type="checkbox" checked={withDb} disabled={!proposal.database.trim()} onChange={(e) => setWithDb(e.target.checked)} />
@@ -414,7 +405,7 @@ function ProposalReview({
       </fieldset>
       <p className="muted">
         Apply overwrites ARCHITECTURE.md, adds the ticked rules to manny.toml and syncs the agent files. The ticked diagrams
-        replace the ones on the Diagrams tab, including any imported from the current code.
+        replace earlier planned ones; the imported current system is kept.
       </p>
       <div className="row">
         <button type="button" onClick={() => onApply(accepted())} disabled={busy || !md.trim()}>

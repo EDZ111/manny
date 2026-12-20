@@ -3,7 +3,7 @@ import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } 
 
 let mockCurrent = "";
 let mockDb = "";
-let mockBlueprint = false;
+let mockCurrentDb = "";
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -114,7 +114,7 @@ function snapshotFor(path: string): Snapshot {
 }
 
 // The LLM jobs take a moment here too, so the preview shows their progress notice.
-const SLOW = new Set(["brainstorm_chat", "brainstorm_options", "brainstorm_propose", "brainstorm_apply", "review_architecture", "save_architecture_review", "draw_diagrams"]);
+const SLOW = new Set(["brainstorm_chat", "brainstorm_options", "brainstorm_propose", "brainstorm_apply", "review_architecture", "save_architecture_review"]);
 export const mockInvoke = (cmd: string, args: Record<string, unknown> = {}): unknown =>
   SLOW.has(cmd) ? new Promise((done) => setTimeout(() => done(respond(cmd, args)), 2500)) : respond(cmd, args);
 
@@ -176,8 +176,19 @@ function respond(cmd: string, args: Record<string, unknown>): unknown {
         create_only: ["api/migrations/**"],
         blocked: ["dropdb"],
         verify: ["npm test"],
-        plan: { files: [] },
-        architecture: { nodes: [] },
+system: {
+          nodes: [
+            { id: "customer", label: "Customer", kind: "user", tech: "" },
+            { id: "web", label: "Shop", kind: "client", tech: "React" },
+            { id: "api", label: "API", kind: "service", tech: "Node" },
+            { id: "db", label: "Database", kind: "database", tech: "Postgres" },
+          ],
+          edges: [
+            { from: "customer", to: "web", label: "browses" },
+            { from: "web", to: "api", label: "REST/JSON" },
+            { from: "api", to: "db", label: "SQL" },
+          ],
+        },
         database: "erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ ORDER_LINE : contains\n  CAKE ||--o{ ORDER_LINE : \"sold in\"",
       };
     case "current_architecture":
@@ -189,15 +200,25 @@ function respond(cmd: string, args: Record<string, unknown>): unknown {
           { severity: "high", title: "No rate limit on login", detail: "routes/web.php exposes /login without throttling; add throttle middleware.", files: ["routes/web.php"] },
           { severity: "medium", title: "Queue runs on the sync driver", detail: "Mail is sent inside requests; use a database or Redis queue.", files: ["config/queue.php"] },
         ],
-        plan: { files: [] },
-        architecture: { nodes: [] },
+system: {
+          nodes: [
+            { id: "customer", label: "Customer", kind: "user", tech: "" },
+            { id: "web", label: "Shop", kind: "client", tech: "React" },
+            { id: "api", label: "API", kind: "service", tech: "Node" },
+            { id: "db", label: "Database", kind: "database", tech: "Postgres" },
+          ],
+          edges: [
+            { from: "customer", to: "web", label: "browses" },
+            { from: "web", to: "api", label: "REST/JSON" },
+            { from: "api", to: "db", label: "SQL" },
+          ],
+        },
         database: "erDiagram\n  USER ||--o{ ORDER : places",
       };
     case "save_architecture_review":
       mockCurrent = "# Current architecture\n\nA Laravel monolith.\n\n## Issues\n\n- **[high] No rate limit on login**";
-      mockBlueprint = true;
-      mockDb = (args.review as { database: string }).database;
-      return { wrote: ["docs/architecture/current.md", "docs/diagrams/plan.json", "docs/diagrams/architecture.json", "docs/diagrams/database.mmd"], draw_error: null };
+      mockCurrentDb = (args.review as { database: string }).database;
+      return ["docs/architecture/current.md", "docs/diagrams/current.drawio", "docs/diagrams/current-database.mmd"];
     case "brainstorm_options":
       return [
         {
@@ -225,12 +246,12 @@ function respond(cmd: string, args: Record<string, unknown>): unknown {
       ];
     case "brainstorm_apply":
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
-      if ((args.plan as { plan: unknown }).plan) mockBlueprint = true;
-      return { wrote: ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/database.mmd"], draw_error: null };
+      return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.drawio", "docs/diagrams/database.mmd"];
     case "diagrams":
-      return { blueprint: mockBlueprint, map: null, database: mockDb };
-    case "draw_diagrams":
-      return "Browser preview: the desktop app runs floorplan here.";
+      // The preview can't serve the draw.io viewer, so it reports no map files.
+      return { system: null, current: null, database: mockDb, current_database: mockCurrentDb };
+    case "open_diagram":
+      throw "Browser preview: the desktop app opens the .drawio file in draw.io.";
     case "kb_info":
     case "kb_update":
       return {

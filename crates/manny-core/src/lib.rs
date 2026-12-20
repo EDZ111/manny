@@ -6,6 +6,7 @@ pub mod brainstorm;
 pub mod check;
 pub mod config;
 pub mod dashboard;
+pub mod drawio;
 pub mod events;
 pub mod health;
 pub mod kb;

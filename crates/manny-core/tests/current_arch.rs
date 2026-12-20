@@ -60,7 +60,7 @@ fn saved_review_lists_issues() {
         ..Default::default()
     };
     let wrote = save_review(&d, &r).unwrap();
-    assert_eq!(wrote, [CURRENT_FILE, "docs/diagrams/database.mmd"]);
+    assert_eq!(wrote, [CURRENT_FILE, "docs/diagrams/current-database.mmd"]);
     let md = fs::read_to_string(d.join(CURRENT_FILE)).unwrap();
     assert!(md.contains("- **[high] No rate limit**: Add throttle. (routes/web.php)"));
     assert!(save_review(&d, &Review::default()).is_err());

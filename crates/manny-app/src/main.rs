@@ -341,7 +341,7 @@ async fn import_brief(
         .map_err(|_| "that file is not UTF-8 text".into())
 }
 
-/// Runs blocking work (LLM calls, floorplan) off the async runtime.
+/// Runs blocking work (LLM calls, file IO) off the async runtime.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
 ) -> Result<T, String> {
@@ -355,15 +355,16 @@ fn llm(name: &str) -> anyhow::Result<manny_core::llm::Llm> {
     manny_core::llm::Llm::from_name(name)
 }
 
-/// The vendored floorplan engine: bundled as a resource; the source tree in debug builds.
-fn engine(app: &AppHandle) -> PathBuf {
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/floorplan");
-    if cfg!(debug_assertions) && dev.is_dir() {
+/// The vendored draw.io viewer: bundled as a resource; the source tree in debug builds.
+fn drawio_viewer(app: &AppHandle) -> PathBuf {
+    let dev =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/drawio/viewer-static.min.js");
+    if cfg!(debug_assertions) && dev.is_file() {
         return dev;
     }
     app.path()
         .resource_dir()
-        .map(|d| d.join("floorplan"))
+        .map(|d| d.join("drawio/viewer-static.min.js"))
         .unwrap_or(dev)
 }
 
@@ -423,66 +424,24 @@ async fn review_architecture(
     blocking(move || brainstorm::review(&root, &llm(&llm_name)?)).await
 }
 
-/// Saves the review the user accepted and draws the current system's diagrams.
+/// Saves the review the user accepted, with the current system's diagrams.
 #[tauri::command]
 async fn save_architecture_review(
     review: Review,
-    llm_name: String,
-    app: AppHandle,
     project: State<'_, Project>,
-) -> Result<Value, String> {
+) -> Result<Vec<String>, String> {
     let root = project.root();
-    let engine = engine(&app);
-    blocking(move || {
-        let wrote = brainstorm::save_review(&root, &review)?;
-        let draw_error = if review.plan.is_object() && review.architecture.is_object() {
-            draw_or_repair(&root, &engine, Some(&llm_name))?
-        } else {
-            None
-        };
-        Ok(serde_json::json!({ "wrote": wrote, "draw_error": draw_error }))
-    })
-    .await
+    blocking(move || brainstorm::save_review(&root, &review)).await
 }
 
-/// Draws the blueprint. If floorplan rejects it and `llm_name` is given, the LLM gets one try to
-/// fix it. Returns floorplan's report when the map could not be drawn.
-fn draw_or_repair(
-    root: &std::path::Path,
-    engine: &std::path::Path,
-    llm_name: Option<&str>,
-) -> anyhow::Result<Option<String>> {
-    let Err(e) = brainstorm::draw(root, engine) else {
-        return Ok(None);
-    };
-    let report = format!("{e:#}");
-    let Some(name) = llm_name else {
-        return Ok(Some(report));
-    };
-    Ok(brainstorm::repair(root, engine, &llm(name)?, &report)
-        .err()
-        .map(|e| format!("{e:#}")))
-}
-
-/// Writes the parts of the proposal the user accepted, syncs, and draws the diagrams.
+/// Writes the parts of the proposal the user accepted, diagrams included, and syncs.
 #[tauri::command]
-async fn brainstorm_apply(
-    plan: Plan,
-    llm_name: String,
-    app: AppHandle,
-    project: State<'_, Project>,
-) -> Result<Value, String> {
+async fn brainstorm_apply(plan: Plan, project: State<'_, Project>) -> Result<Vec<String>, String> {
     let root = project.root();
-    let engine = engine(&app);
     blocking(move || {
         let wrote = brainstorm::apply(&root, &plan)?;
         manny_core::sync::sync(&root, false)?;
-        let draw_error = if plan.plan.is_object() && plan.architecture.is_object() {
-            draw_or_repair(&root, &engine, Some(&llm_name))?
-        } else {
-            None
-        };
-        Ok(serde_json::json!({ "wrote": wrote, "draw_error": draw_error }))
+        Ok(wrote)
     })
     .await
 }
@@ -626,42 +585,97 @@ async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as u64)
     };
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
+    // Modified times, so the viewer reloads after an edit in draw.io.
     Ok(serde_json::json!({
-        "blueprint": root.join(brainstorm::PLAN_FILE).is_file(),
-        "map": modified(brainstorm::MAP_FILE),
-        "database": std::fs::read_to_string(root.join(brainstorm::DATABASE_FILE)).unwrap_or_default(),
+        "system": modified(brainstorm::SYSTEM_FILE),
+        "current": modified(brainstorm::CURRENT_SYSTEM_FILE),
+        "database": read(brainstorm::DATABASE_FILE),
+        "current_database": read(brainstorm::CURRENT_DATABASE_FILE),
     }))
 }
 
-/// Redraws the map after hand edits to docs/diagrams; with `llm_name`, the LLM may fix rejects.
+/// Opens a system diagram in the app the OS uses for .drawio files (the draw.io desktop app).
 #[tauri::command]
-async fn draw_diagrams(
-    llm_name: Option<String>,
-    app: AppHandle,
-    project: State<'_, Project>,
-) -> Result<Option<String>, String> {
-    let root = project.root();
-    let engine = engine(&app);
-    blocking(move || draw_or_repair(&root, &engine, llm_name.as_deref())).await
+async fn open_diagram(which: String, project: State<'_, Project>) -> Result<(), String> {
+    let rel = match which.as_str() {
+        "system" => brainstorm::SYSTEM_FILE,
+        "current" => brainstorm::CURRENT_SYSTEM_FILE,
+        _ => return Err("unknown diagram".into()),
+    };
+    let path = project.root().join(rel);
+    if !path.is_file() {
+        return Err(format!("{rel} doesn't exist yet"));
+    }
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let ok = std::process::Command::new(opener)
+        .arg(&path)
+        .status()
+        .map(|s| s.success() || cfg!(windows))
+        .unwrap_or(false);
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "No app opens .drawio files. Install the free draw.io desktop app (https://www.drawio.com), \
+             or open {} at app.diagrams.net (it runs in your browser; the file stays on your computer).",
+            path.display()
+        ))
+    }
 }
 
-/// Serves the current project's floorplan map to the Diagrams tab's iframe, on its own origin and
-/// with a CSP that lets its inline scripts run but blocks every network request.
-fn serve_map(app: &AppHandle) -> tauri::http::Response<Vec<u8>> {
-    let root = app.state::<Project>().root();
-    let builder = tauri::http::Response::builder();
-    match std::fs::read(root.join(brainstorm::MAP_FILE)) {
-        Ok(html) => builder
-            .header("Content-Type", "text/html; charset=utf-8")
-            .header(
-                "Content-Security-Policy",
-                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
-                 img-src data: blob:; font-src data:",
-            )
-            .body(html),
-        Err(_) => builder.status(404).body(b"No map drawn yet.".to_vec()),
-    }
-    .expect("a valid response")
+/// Serves the Diagrams tab's iframe on its own origin: `/viewer.js` is draw.io's viewer and
+/// `/system.html` or `/current.html` a page showing that diagram. The CSP blocks every network
+/// request, so neither the viewer nor the diagram can reach out.
+fn serve_drawio(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let builder = tauri::http::Response::builder().header(
+        "Content-Security-Policy",
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:",
+    );
+    let not_found = |msg: &str| {
+        tauri::http::Response::builder()
+            .status(404)
+            .body(msg.as_bytes().to_vec())
+            .expect("a valid response")
+    };
+    let rel = match path {
+        "/viewer.js" => {
+            return match std::fs::read(drawio_viewer(app)) {
+                Ok(js) => builder
+                    .header("Content-Type", "text/javascript")
+                    .body(js)
+                    .expect("a valid response"),
+                Err(_) => not_found("draw.io viewer missing"),
+            }
+        }
+        "/system.html" => brainstorm::SYSTEM_FILE,
+        "/current.html" => brainstorm::CURRENT_SYSTEM_FILE,
+        _ => return not_found("not found"),
+    };
+    let Ok(xml) = std::fs::read_to_string(app.state::<Project>().root().join(rel)) else {
+        return not_found("No diagram yet.");
+    };
+    let config = serde_json::json!({ "xml": xml, "nav": true, "resize": true, "toolbar": "zoom", "lightbox": false, "edit": null });
+    let attr = config
+        .to_string()
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let html = format!(
+        "<!doctype html><meta charset=\"utf-8\"><style>html,body{{margin:0;background:#fff}}</style>\
+         <div class=\"mxgraph\" data-mxgraph=\"{attr}\"></div><script src=\"viewer.js\"></script>"
+    );
+    builder
+        .header("Content-Type", "text/html; charset=utf-8")
+        .body(html.into_bytes())
+        .expect("a valid response")
 }
 
 /// Apps started from Finder or a desktop launcher get a bare PATH, without Homebrew, nvm or
@@ -710,7 +724,9 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .register_uri_scheme_protocol("floorplan", |ctx, _req| serve_map(ctx.app_handle()))
+        .register_uri_scheme_protocol("drawio", |ctx, req| {
+            serve_drawio(ctx.app_handle(), req.uri().path())
+        })
         .manage(Project {
             root: Mutex::new(root),
             shown: Mutex::new(None),
@@ -740,7 +756,7 @@ fn main() {
             save_architecture_review,
             brainstorm_apply,
             diagrams,
-            draw_diagrams,
+            open_diagram,
             ask_manny,
             accounts,
             kb_info,
