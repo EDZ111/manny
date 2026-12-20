@@ -77,5 +77,14 @@ export const deleteTemplate = (name: string) => invoke<void>("delete_template", 
 export const saveGlobal = (global: RuleSet) => invoke<void>("save_global", { global });
 export const pickFolder = (title: string) => invoke<string | null>("pick_folder", { title });
 /** `name` set: create `path/name` (with git init). Unset: set up the existing folder `path`. */
-export const createProject = (template: string, path: string, name?: string) =>
-  invoke<Created>("create_project", { template, path, name: name ?? null });
+/** Which parts of the global config a project takes; "*" in a list means all. */
+export interface GlobalImport { rules: boolean; paths: boolean; commands: boolean; mcp: string[]; plugins: string[] }
+export const createProject = (template: string, path: string, name: string | undefined, imports: GlobalImport) =>
+  invoke<Created>("create_project", { template, path, name: name ?? null, import: imports });
+
+export interface Brief { path: string; text: string }
+export const readBrief = () => invoke<Brief>("read_brief");
+/** Resolves to the brief's path in the project. */
+export const saveBrief = (text: string) => invoke<string>("save_brief", { text });
+/** Opens a file picker; resolves to the file's text (not saved yet), or null if cancelled. */
+export const importBrief = () => invoke<string | null>("import_brief");

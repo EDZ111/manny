@@ -185,3 +185,26 @@ manny/
 ## License
 
 [MIT](LICENSE)
+
+### Project setup
+
+Creating a project (one click from the app, or `manny init`) adds what manny needs and never
+changes your existing files:
+
+- `docs/PROJECT.md`: the project brief. AGENTS.md tells every agent to read it first
+  (`[project] brief` in manny.toml). Edit or import it from the app's **Brief** tab.
+- `.gitignore` lines that keep `.env` files out of git, and a README when the folder was empty.
+
+Pick which global settings a project takes in the New project form. The pick is saved in
+manny.toml and stays live:
+
+```toml
+[global]
+rules = true
+paths = true
+commands = false
+mcp = ["docs"]               # "*" = all global MCP servers
+plugins = ["review@team"]    # Claude plugins and Gemini extensions
+```
+
+With no `[global]` table a project takes everything from global.toml.

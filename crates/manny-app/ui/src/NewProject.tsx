@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { createProject, library, pickFolder, type Created, type Template } from "./api";
+import { createProject, library, pickFolder, type Created, type GlobalImport, type RuleSet, type Template } from "./api";
 
 /** One click: template + location, then manny writes manny.toml, syncs every agent and opens it. */
 export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate?: string; onCreated: (c: Created) => void }) {
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [global, setGlobal] = useState<RuleSet | null>(null);
+  const [imports, setImports] = useState<GlobalImport>({ rules: true, paths: true, commands: true, mcp: [], plugins: [] });
   const [template, setTemplate] = useState(initialTemplate ?? "default");
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [folder, setFolder] = useState("");
@@ -13,7 +15,18 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
 
   useEffect(() => {
     library()
-      .then((l) => setTemplates(l.templates))
+      .then((l) => {
+        setTemplates(l.templates);
+        setGlobal(l.global);
+        // Everything global is ticked to start with.
+        setImports({
+          rules: true,
+          paths: true,
+          commands: true,
+          mcp: Object.keys(l.global.mcp ?? {}),
+          plugins: [...l.global.plugins.claude, ...l.global.plugins.gemini],
+        });
+      })
       .catch((e) => setError(String(e)));
   }, []);
 
@@ -27,7 +40,7 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
     setBusy(true);
     setError(null);
     try {
-      onCreated(await createProject(template, folder, mode === "new" ? name.trim() : undefined));
+      onCreated(await createProject(template, folder, mode === "new" ? name.trim() : undefined, imports));
     } catch (err) {
       setError(String(err));
     } finally {
@@ -64,6 +77,7 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
               plugins · agents: {(["claude", "codex", "gemini"] as const).filter((a) => chosen.agents[a]).join(", ")}
             </p>
           )}
+          {global && <GlobalPicker global={global} value={imports} onChange={setImports} />}
           <fieldset>
             <legend>Location</legend>
             <label className="check">
@@ -92,6 +106,11 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-app" required />
             </label>
           )}
+          <p className="muted">
+            {mode === "new"
+              ? "The new folder gets docs/PROJECT.md, a README and a .gitignore that keeps secrets out of git."
+              : "manny adds docs/PROJECT.md (if missing) and secret-file lines to .gitignore; it never changes your existing files."}
+          </p>
           <div>
             <button type="submit" disabled={busy || !folder || (mode === "new" && !name.trim())}>
               {busy ? "Creating…" : "Create project"}
@@ -100,5 +119,40 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
         </form>
       </main>
     </>
+  );
+}
+
+/** Checklist of global settings to import. Imports stay live: later edits to them reach the project. */
+function GlobalPicker({ global, value, onChange }: { global: RuleSet; value: GlobalImport; onChange: (v: GlobalImport) => void }) {
+  const sections = [
+    ["rules", "Advisory rules", global.rules.advisory],
+    ["paths", "Protected and create-only paths", [...global.paths.protected, ...global.paths.create_only]],
+    ["commands", "Blocked and verify commands", [...global.commands.blocked, ...global.commands.verify]],
+  ] as const;
+  const items = [
+    ...Object.keys(global.mcp ?? {}).map((n) => ["mcp", n, `MCP server: ${n}`] as const),
+    ...global.plugins.claude.map((p) => ["plugins", p, `Claude plugin: ${p}`] as const),
+    ...global.plugins.gemini.map((p) => ["plugins", p, `Gemini extension: ${p}`] as const),
+  ];
+  const toggle = (key: "mcp" | "plugins", item: string, on: boolean) =>
+    onChange({ ...value, [key]: on ? [...value[key], item] : value[key].filter((x) => x !== item) });
+  const shown = sections.filter(([, , list]) => list.length > 0);
+  if (shown.length === 0 && items.length === 0) return null;
+  return (
+    <fieldset>
+      <legend>Take from global settings</legend>
+      {shown.map(([key, label, list]) => (
+        <label key={key} className="check" title={list.join("\n")}>
+          <input type="checkbox" checked={value[key]} onChange={(e) => onChange({ ...value, [key]: e.target.checked })} />
+          {label} ({list.length})
+        </label>
+      ))}
+      {items.map(([key, item, label]) => (
+        <label key={`${key}:${item}`} className="check">
+          <input type="checkbox" checked={value[key].includes(item)} onChange={(e) => toggle(key, item, e.target.checked)} />
+          {label}
+        </label>
+      ))}
+    </fieldset>
   );
 }

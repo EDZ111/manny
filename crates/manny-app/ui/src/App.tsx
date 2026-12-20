@@ -13,11 +13,12 @@ import {
   type PromoteKind,
   type Snapshot,
 } from "./api";
+import { BriefView } from "./Brief";
 import { LibraryView } from "./Library";
 import { NewProjectView } from "./NewProject";
 import { SettingsView } from "./Settings";
 
-type Tab = "health" | "map" | "timeline";
+type Tab = "brief" | "health" | "map" | "timeline";
 /** What the main area shows: the selected project, or one of the sidebar pages. */
 type View = "project" | "new" | "library" | "settings";
 type Notice = { ok: boolean; text: string } | null;
@@ -100,6 +101,7 @@ export function App() {
 
   const onCreated = (c: Created) => {
     switchTo(c.path);
+    setTab("brief");
     if (c.gemini_install.length)
       setNotice({ ok: true, text: `Created. Gemini installs extensions per user; run: ${c.gemini_install.join(" && ")}` });
   };
@@ -157,6 +159,7 @@ export function App() {
         <nav>
           {(
             [
+              ["brief", "Brief"],
               ["health", "Health & Readiness"],
               ["map", "Rule & Config Map"],
               ["timeline", "Violation Timeline"],
@@ -175,7 +178,9 @@ export function App() {
               <p>{error}</p>
               <p>Run `manny init` in the project, or open manny-app with a project path.</p>
             </div>
-          ) : !snap ? null : tab === "health" ? (
+          ) : !snap ? null : tab === "brief" ? (
+            <BriefView root={snap.root} />
+          ) : tab === "health" ? (
             <HealthView snap={snap} />
           ) : tab === "map" ? (
             <MapView snap={snap} onPromote={doPromote} />

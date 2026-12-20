@@ -100,6 +100,7 @@ fn templates_globals_mcp_plugins_and_one_click_projects() {
             name: "shop",
         },
         "web",
+        None,
     )
     .unwrap();
     assert_eq!(root, work.join("shop"));
@@ -168,14 +169,17 @@ fn templates_globals_mcp_plugins_and_one_click_projects() {
 
     // Existing folder: allowed once; a folder inside a project or a taken name is refused.
     let existing = dir("existing");
-    library::create_project(Target::Existing(&existing), "default").unwrap();
-    assert!(library::create_project(Target::Existing(&root.join(".git")), "default").is_err());
+    library::create_project(Target::Existing(&existing), "default", None).unwrap();
+    assert!(
+        library::create_project(Target::Existing(&root.join(".git")), "default", None).is_err()
+    );
     assert!(library::create_project(
         Target::New {
             parent: &work,
             name: "shop"
         },
-        "default"
+        "default",
+        None
     )
     .is_err());
     assert!(library::create_project(
@@ -183,7 +187,8 @@ fn templates_globals_mcp_plugins_and_one_click_projects() {
             parent: &work,
             name: "../x"
         },
-        "default"
+        "default",
+        None
     )
     .is_err());
 
