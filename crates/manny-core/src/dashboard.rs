@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::fmt::Write;
 use std::path::Path;
 
+#[derive(serde::Serialize)]
 pub struct AgentMap {
     pub name: &'static str,
     pub enabled: bool,
@@ -17,6 +18,7 @@ pub struct AgentMap {
     pub issues: Vec<Finding>,
 }
 
+#[derive(serde::Serialize)]
 pub struct Snapshot {
     pub name: String,
     pub setup: Vec<Finding>,

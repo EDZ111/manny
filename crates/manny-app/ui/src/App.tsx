@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useState } from "react";
+import mascot from "../../../../assets/mascot-128.png";
+import { promote, snapshot, type ManEvent, type PromoteKind, type Snapshot } from "./api";
+
+type Tab = "health" | "map" | "timeline";
+type Notice = { ok: boolean; text: string } | null;
+type Promote = (kind: PromoteKind, value: string) => void;
+
+const REFRESH_MS = 3000;
+
+function ago(ts = 0): string {
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+export function App() {
+  const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("health");
+  const [notice, setNotice] = useState<Notice>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setSnap(await snapshot());
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, REFRESH_MS);
+    return () => clearInterval(id);
+  }, [load]);
+
+  const doPromote: Promote = async (kind, value) => {
+    try {
+      setNotice({ ok: true, text: await promote(kind, value) });
+    } catch (e) {
+      setNotice({ ok: false, text: String(e) });
+    }
+    load();
+  };
+
+  const level = error ? "error" : (snap?.status ?? "ok");
+  return (
+    <>
+      <header>
+        <img className="mascot" src={mascot} alt="manny the chef manatee" />
+        <div className="title">
+          <h1>{snap?.name ?? "manny"}</h1>
+          <p className="path">{snap?.root}</p>
+        </div>
+        <span className={`badge ${level}`}>{error ? "Out of alignment" : (snap?.status_text ?? "Loading")}</span>
+      </header>
+      <nav>
+        {(
+          [
+            ["health", "Health & Readiness"],
+            ["map", "Rule & Config Map"],
+            ["timeline", "Violation Timeline"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+      <main>
+        {error ? (
+          <div className="card error">
+            <h2>Cannot read this project</h2>
+            <p>{error}</p>
+            <p>Run `manny init` in the project, or open manny-app with a project path.</p>
+          </div>
+        ) : !snap ? null : tab === "health" ? (
+          <HealthView snap={snap} />
+        ) : tab === "map" ? (
+          <MapView snap={snap} onPromote={doPromote} />
+        ) : (
+          <TimelineView snap={snap} onPromote={doPromote} />
+        )}
+      </main>
+    </>
+  );
+}
+
+function HealthView({ snap }: { snap: Snapshot }) {
+  return (
+    <>
+      <section className="grid">
+        {snap.health.map((p) => (
+          <div className="card" key={p.pack}>
+            <div className="card-head">
+              <h2>{p.pack}</h2>
+              <span className={`score ${p.score_class}`}>{p.score}</span>
+            </div>
+            <p className="muted">pack {p.version}</p>
+            <ul className="checks">
+              {p.results.map((r) => (
+                <li className={r.level} key={r.id}>
+                  <span className="dot" />
+                  <div>
+                    <div className="check-id">{r.id}</div>
+                    <div className="check-msg">{r.message}</div>
+                    {r.level === "error" && <div className="source">source: {r.source}</div>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+      <section className="card">
+        <h2>Setup readiness</h2>
+        <p className="muted">Same checks as `manny check --setup`.</p>
+        <ul className="checks">
+          {snap.setup.map((f, i) => (
+            <li className={f.level} key={i}>
+              <span className="dot" />
+              <div className="check-msg">{f.message}</div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function MapView({ snap, onPromote }: { snap: Snapshot; onPromote: Promote }) {
+  return (
+    <>
+      <section className="grid">
+        {snap.agents.map((a) => (
+          <div className={a.enabled ? "card" : "card disabled"} key={a.name}>
+            <div className="card-head">
+              <h2>{a.name}</h2>
+              {!a.enabled && <span className="muted">disabled</span>}
+            </div>
+            <p className="muted">Loads, in order:</p>
+            <ol className="files">
+              {a.files.map(([file, exists]) => (
+                <li className={exists ? "ok" : "error"} key={file}>
+                  <code>{file}</code>
+                  {!exists && <span className="muted"> missing</span>}
+                </li>
+              ))}
+            </ol>
+            {a.issues.map((f, i) => (
+              <div className={`issue ${f.level}`} key={i}>
+                {f.message}
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+      <section className="card">
+        <h2>Rules</h2>
+        <p className="muted">
+          <span className="chip warn">Advisory</span> rules are only text the agent may ignore.{" "}
+          <span className="chip ok">Enforced</span> rules are checked by manny hook before every edit or command.
+        </p>
+        <h3>Advisory</h3>
+        {snap.advisory.map((rule) => (
+          <AdvisoryRule key={rule} rule={rule} onPromote={onPromote} />
+        ))}
+        <h3>Enforced</h3>
+        <div className="chips">
+          {snap.enforced.map(([kind, value]) => (
+            <span className="chip ok" title={kind} key={`${kind}:${value}`}>
+              <b>{kind}</b> {value}
+            </span>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function AdvisoryRule({ rule, onPromote }: { rule: string; onPromote: Promote }) {
+  const [value, setValue] = useState("");
+  return (
+    <div className="advisory">
+      <span className="chip warn">{rule}</span>
+      <div className="promote">
+        <input
+          placeholder="path glob or command that enforces this"
+          aria-label={`Enforce: ${rule}`}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <button onClick={() => onPromote("protect", value)}>Protect path</button>
+        <button onClick={() => onPromote("block", value)}>Block command</button>
+      </div>
+    </div>
+  );
+}
+
+function TimelineView({ snap, onPromote }: { snap: Snapshot; onPromote: Promote }) {
+  if (snap.events.length === 0) {
+    return (
+      <div className="card">
+        <h2>No events yet</h2>
+        <p className="muted">Events appear here as agents run tools in this project (from ~/.manny/events.jsonl).</p>
+      </div>
+    );
+  }
+  return (
+    <section className="card">
+      <table className="timeline">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Agent</th>
+            <th>Tool</th>
+            <th>Target</th>
+            <th>Decision</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {snap.events.map((e, i) => (
+            <TimelineRow key={i} event={e} onPromote={onPromote} />
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function TimelineRow({ event: e, onPromote }: { event: ManEvent; onPromote: Promote }) {
+  const target = e.target ?? "";
+  return (
+    <tr className={e.blocked ? "blocked" : ""}>
+      <td className="muted">{ago(e.ts)}</td>
+      <td>{e.kind === "hook" ? e.agent : e.kind}</td>
+      <td>
+        <code>{e.tool}</code>
+      </td>
+      <td>
+        <code>{e.kind === "verify" ? "end-of-turn gate" : target}</code>
+      </td>
+      <td>
+        <span className={e.blocked ? "chip error" : "chip"}>{e.decision}</span>
+      </td>
+      <td>
+        {e.kind === "hook" && !e.blocked && (
+          <button
+            title="Add to manny.toml so this is blocked next time"
+            onClick={() => onPromote(e.shell ? "block" : "protect", target)}
+          >
+            {e.shell ? "Block command" : "Protect path"}
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}

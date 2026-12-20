@@ -8,14 +8,15 @@ use std::process::Command;
 /// Codex stops reading project docs past this many bytes unless project_doc_max_bytes is raised.
 pub const CODEX_DEFAULT_MAX_BYTES: u64 = 32 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Level {
     Ok,
     Warn,
     Error,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Finding {
     pub level: Level,
     pub message: String,
