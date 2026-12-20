@@ -59,7 +59,7 @@ export function BriefView({ root }: { root: string }) {
         <code>{path}</code>: what you are building, for whom and why. AGENTS.md tells every agent to read it first, and
         Brainstorm starts from it.
       </p>
-      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
       {text !== null && (
         <textarea
           className="brief"

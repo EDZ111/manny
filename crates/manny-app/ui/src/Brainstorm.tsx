@@ -69,7 +69,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
         Your LLM sees docs/PROJECT.md and this chat, nothing else, and changes no files. When you're ready, Propose
         architecture drafts ARCHITECTURE.md, rules and diagrams for you to review.
       </p>
-      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
       {proposal ? (
         <ProposalReview
           proposal={proposal}
@@ -97,7 +97,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
           onSend={send}
         />
       )}
-      {busy && <p className="muted">{busy}</p>}
+      {busy && <p className="muted" role="status">{busy}</p>}
     </section>
   );
 }

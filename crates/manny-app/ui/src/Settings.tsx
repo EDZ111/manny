@@ -48,7 +48,7 @@ export function SettingsView({ list, onRemove }: { list: ProjectEntry[]; onRemov
           <p className="path">Global defaults for every project, saved in ~/.manny/config.toml</p>
         </div>
       </header>
-      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
       <main>
         {form && info && (
           <form className="card settings" onSubmit={save}>
@@ -102,7 +102,7 @@ export function SettingsView({ list, onRemove }: { list: ProjectEntry[]; onRemov
           <ul className="rows">
             {list.map((p) => (
               <li key={p.path}>
-                <span className={`dot ${p.status}`} aria-label={p.status} />
+                <span className={`dot ${p.status}`} role="img" aria-label={p.status} />
                 <span className="grow" title={p.path}>
                   <strong>{p.name}</strong> <span className="muted">{p.path}</span>
                 </span>

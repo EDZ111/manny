@@ -171,15 +171,15 @@ export function App() {
               ["ask", "Ask manny"],
             ] as const
           ).map(([id, label]) => (
-            <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
+            <button key={id} className={`tab ${tab === id ? "active" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
               {label}
             </button>
           ))}
         </nav>
-        {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`}>{notice.text}</div>}
+        {notice && <div className={`notice ${notice.ok ? "ok" : "error"}`} role={notice.ok ? "status" : "alert"}>{notice.text}</div>}
         <main>
           {error ? (
-            <div className="card error">
+            <div className="card error" role="alert">
               <h2>Cannot read this project</h2>
               <p>{error}</p>
               <p>Run `manny init` in the project, or open manny-app with a project path.</p>
@@ -244,7 +244,7 @@ function Explorer({
               aria-current={p.current && !settingsOpen ? "page" : undefined}
               onClick={() => onSelect(p.path)}
             >
-              <span className={`dot ${p.status}`} aria-label={p.status} />
+              <span className={`dot ${p.status}`} role="img" aria-label={p.status} />
               <span className="project-name">{p.name}</span>
             </button>
           </li>
@@ -277,6 +277,7 @@ function HealthView({ snap }: { snap: Snapshot }) {
               {p.results.map((r) => (
                 <li className={r.level} key={r.id}>
                   <span className="dot" />
+                  <span className="sr-only">{r.level}:</span>
                   <div>
                     <div className="check-id">{r.id}</div>
                     <div className="check-msg">{r.message}</div>
@@ -295,6 +296,7 @@ function HealthView({ snap }: { snap: Snapshot }) {
           {snap.setup.map((f, i) => (
             <li className={f.level} key={i}>
               <span className="dot" />
+              <span className="sr-only">{f.level}:</span>
               <div className="check-msg">{f.message}</div>
             </li>
           ))}
