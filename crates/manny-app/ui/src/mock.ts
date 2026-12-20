@@ -1,6 +1,7 @@
 // Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
 import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } from "./api";
 
+let mockDb = "";
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -160,6 +161,27 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
       current = path;
       return { path, gemini_install: [] };
     }
+    case "brainstorm_chat":
+      return "Browser preview reply. In the desktop app your LLM answers here. Who signs in: only customers, or staff too?";
+    case "brainstorm_propose":
+      return {
+        architecture_md: "# Bakery shop\n\n## Overview\n\nA React site and a Node API over Postgres.\n",
+        advisory: ["All database access goes through api/src/db.ts.", "Prices are stored in cents."],
+        protected: [".env"],
+        create_only: ["api/migrations/**"],
+        blocked: ["dropdb"],
+        verify: ["npm test"],
+        plan: { files: [] },
+        architecture: { nodes: [] },
+        database: "erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ ORDER_LINE : contains\n  CAKE ||--o{ ORDER_LINE : \"sold in\"",
+      };
+    case "brainstorm_apply":
+      if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
+      return { wrote: ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/database.mmd"], draw_error: null };
+    case "diagrams":
+      return { blueprint: true, map: null, database: mockDb };
+    case "draw_diagrams":
+      return "Browser preview: the desktop app runs floorplan here.";
     case "read_brief":
       return { path: "docs/PROJECT.md", text: brief };
     case "save_brief":

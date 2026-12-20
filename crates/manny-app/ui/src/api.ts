@@ -88,3 +88,28 @@ export const readBrief = () => invoke<Brief>("read_brief");
 export const saveBrief = (text: string) => invoke<string>("save_brief", { text });
 /** Opens a file picker; resolves to the file's text (not saved yet), or null if cancelled. */
 export const importBrief = () => invoke<string | null>("import_brief");
+
+// Brainstorm and diagrams.
+export interface Msg { role: "user" | "assistant"; text: string }
+/** The LLM's proposal; send back only what the user accepted. */
+export interface Proposal {
+  architecture_md: string;
+  advisory: string[];
+  protected: string[];
+  create_only: string[];
+  blocked: string[];
+  verify: string[];
+  plan: unknown;
+  architecture: unknown;
+  database: string;
+}
+export interface Applied { wrote: string[]; draw_error: string | null }
+/** `map` is the drawn map's modification time (ms), or null if none is drawn. */
+export interface Diagrams { blueprint: boolean; map: number | null; database: string }
+export const brainstormChat = (llmName: string, history: Msg[]) => invoke<string>("brainstorm_chat", { llmName, history });
+export const brainstormPropose = (llmName: string, history: Msg[]) =>
+  invoke<Proposal>("brainstorm_propose", { llmName, history });
+export const brainstormApply = (plan: Proposal, llmName: string) => invoke<Applied>("brainstorm_apply", { plan, llmName });
+export const diagrams = () => invoke<Diagrams>("diagrams");
+/** Resolves to floorplan's report if it rejected the blueprint, else null. */
+export const drawDiagrams = (llmName: string | null) => invoke<string | null>("draw_diagrams", { llmName });

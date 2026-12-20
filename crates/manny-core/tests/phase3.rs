@@ -152,6 +152,7 @@ fn brainstorm_merges_without_losing_comments_or_duplicating() {
         create_only: vec!["migrations/**".into()],
         blocked: vec!["dropdb".into()],
         verify: vec!["cargo test".into()],
+        ..Default::default()
     };
     preflight(&d, false).unwrap();
     apply(&d, &plan).unwrap();
