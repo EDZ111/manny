@@ -393,7 +393,7 @@ function ProposalReview({
         <legend>Diagrams</legend>
         <label className="check">
           <input type="checkbox" checked={withSystem} disabled={!parts} onChange={(e) => setWithSystem(e.target.checked)} />
-          System map of the planned system{parts ? ` (${parts} parts: ${proposal.system.nodes.map((n) => n.label).join(", ")})` : ": none proposed"}, saved as an Excalidraw drawing in docs/diagrams/system.excalidraw
+          System map of the planned system{parts ? ` (${parts} parts: ${proposal.system.nodes.map((n) => n.label).join(", ")})` : ": none proposed"}, saved as the architecture model in docs/architecture/model.json, which the Diagrams tab edits
         </label>
         <label className="check">
           <input type="checkbox" checked={withDb} disabled={!proposal.database.trim()} onChange={(e) => setWithDb(e.target.checked)} />

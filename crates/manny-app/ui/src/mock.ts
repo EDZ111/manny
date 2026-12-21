@@ -4,23 +4,47 @@ import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } 
 let mockCurrent = "";
 let mockDb = "";
 let mockCurrentDb = "";
-// A two-part map in the shape manny writes, for the Diagrams tab.
-const box = (id: string, x: number, label: string, fill: string) => [
-  { type: "rectangle", id, x, y: 0, width: 180, height: 80, backgroundColor: fill, fillStyle: "solid", roundness: { type: 3 }, boundElements: [{ type: "text", id: `${id}t` }] },
-  { type: "text", id: `${id}t`, x: x + 40, y: 28, width: 100, height: 24, text: label, originalText: label, fontSize: 16, fontFamily: 5, textAlign: "center", verticalAlign: "middle", containerId: id },
-];
-const mockSketch = {
-  type: "excalidraw",
-  version: 2,
-  source: "manny",
-  elements: [
-    ...box("web", 0, "Shop\nReact", "#a5d8ff"),
-    ...box("api", 300, "API\nNode", "#b2f2bb"),
-    { type: "arrow", id: "e0", x: 180, y: 40, width: 120, height: 0, points: [[0, 0], [120, 0]], endArrowhead: "arrow", startBinding: { elementId: "web", focus: 0, gap: 4 }, endBinding: { elementId: "api", focus: 0, gap: 4 } },
+// An architecture model in the shape manny writes, for the Diagrams editor. `worker` has no saved
+// position (as if an agent had just added it), so loading exercises auto-placement.
+const part = (id: string, label: string, kind: string, tech: string, group = "", boundary = "", code: string[] = []) =>
+  ({ id, label, kind, tech, group, boundary, description: "", code });
+let mockModel = {
+  nodes: [
+    part("customer", "Customer", "user", ""),
+    part("web", "Shop", "client", "React", "Apps", "AWS Cloud", ["apps/web"]),
+    part("admin", "Back office", "client", "React", "Apps", "AWS Cloud", ["apps/admin"]),
+    part("api", "API", "service", "Node 22", "Apps", "AWS Cloud", ["apps/api"]),
+    part("worker", "Order worker", "service", "Node 22", "Apps", "AWS Cloud"),
+    part("db", "Orders DB", "database", "PostgreSQL 16", "Data", "AWS Cloud"),
+    part("cache", "Cache", "database", "Redis", "Data", "AWS Cloud"),
+    part("queue", "Order queue", "queue", "SQS", "Data", "AWS Cloud"),
+    part("files", "Product images", "storage", "S3", "", "AWS Cloud"),
+    part("payments", "Payments", "external", "Stripe"),
+    part("mail", "Email", "external", "Postmark"),
   ],
-  appState: { viewBackgroundColor: "#ffffff" },
-  files: {},
+  edges: [
+    { from: "customer", to: "web", label: "browses" },
+    { from: "web", to: "api", label: "REST" },
+    { from: "admin", to: "api", label: "REST" },
+    { from: "api", to: "db", label: "SQL" },
+    { from: "api", to: "cache", label: "" },
+    { from: "api", to: "queue", label: "publishes orders" },
+    { from: "queue", to: "worker", label: "" },
+    { from: "worker", to: "db", label: "" },
+    { from: "worker", to: "mail", label: "receipts" },
+    { from: "api", to: "payments", label: "charges" },
+    { from: "api", to: "files", label: "" },
+  ],
 };
+let mockLayout: Record<string, { x: number; y: number }> = {
+  customer: { x: 0, y: 150 }, web: { x: 300, y: 80 }, admin: { x: 300, y: 170 }, api: { x: 590, y: 120 },
+  db: { x: 900, y: 60 }, cache: { x: 900, y: 150 }, queue: { x: 900, y: 240 }, files: { x: 590, y: 400 },
+  payments: { x: 1240, y: 60 }, mail: { x: 1240, y: 240 },
+};
+const mockDrift = () => [
+  ...(mockModel.nodes.some((n) => n.id === "api") ? ["part `api`: code path `apps/api` does not exist"] : []),
+  "`apps/worker` is claimed by no part; add it to a part's code paths, or add a part for it",
+];
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -235,7 +259,7 @@ system: {
     case "save_architecture_review":
       mockCurrent = "# Current architecture\n\nA Laravel monolith.\n\n## Issues\n\n- **[high] No rate limit on login**";
       mockCurrentDb = (args.review as { database: string }).database;
-      return ["docs/architecture/current.md", "docs/diagrams/current.excalidraw", "docs/diagrams/current-database.mmd"];
+      return ["docs/architecture/current.md", "docs/diagrams/current.excalidraw", "docs/architecture/current.json", "docs/diagrams/current-database.mmd"];
     case "brainstorm_options":
       return [
         {
@@ -265,13 +289,22 @@ system: {
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
       return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.excalidraw", "docs/diagrams/database.mmd"];
     case "diagrams":
-      return { system: mockDb ? 1 : null, current: mockCurrentDb ? 1 : null, database: mockDb, current_database: mockCurrentDb };
-    case "architecture_drift":
-      return mockDb ? ["part `api`: code path `apps/api` does not exist", "`apps/worker` is claimed by no part; add it to a part's code paths, or add a part for it"] : [];
-    case "read_diagram":
-      return JSON.stringify(mockSketch);
-    case "save_diagram":
-      return null;
+      return { database: mockDb, current_database: mockCurrentDb };
+    case "architecture_model":
+      if (args.which === "system") return { model: mockModel, layout: mockLayout, drift: mockDrift() };
+      // The current system appears once it has been imported in Brainstorm.
+      return { model: mockCurrentDb ? { nodes: mockModel.nodes.slice(0, 6).map((n) => ({ ...n, group: "", boundary: "" })), edges: mockModel.edges.slice(0, 4) } : null, layout: {}, drift: [] };
+    case "save_architecture": {
+      const model = args.model as typeof mockModel;
+      // The backend's checks, in short: enough to see an error in the editor.
+      const empty = model.nodes.find((n) => !n.id.trim());
+      if (empty) throw "every part needs an id";
+      const escapes = model.nodes.flatMap((n) => n.code.map((p) => [n.id, p])).find(([, p]) => p.startsWith("/") || p.split("/").includes(".."));
+      if (escapes) throw `part \`${escapes[0]}\`: code path \`${escapes[1]}\` must be relative to the project root, without \`..\``;
+      mockModel = model;
+      mockLayout = args.layout as typeof mockLayout;
+      return mockDrift();
+    }
     case "kb_info":
     case "kb_update":
       return {

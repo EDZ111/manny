@@ -506,6 +506,10 @@ pub fn save_review(root: &Path, r: &Review) -> Result<Vec<String>> {
     if !r.system.is_empty() {
         write_file(root, CURRENT_SYSTEM_FILE, &excalidraw::to_json(&r.system))?;
         wrote.push(CURRENT_SYSTEM_FILE.to_string());
+        // The same parts as a model, which the app's Diagrams tab shows.
+        let model = serde_json::to_string_pretty(&r.system)? + "\n";
+        write_file(root, architecture::CURRENT_MODEL_FILE, &model)?;
+        wrote.push(architecture::CURRENT_MODEL_FILE.to_string());
         // A project with no plan yet starts its architecture model from the code as it is;
         // applying a proposal later replaces it.
         if !root.join(architecture::MODEL_FILE).exists() && !root.join(SYSTEM_FILE).exists() {

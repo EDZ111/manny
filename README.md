@@ -97,7 +97,7 @@ A structured, BYO-LLM interview for new projects that compiles architectural dec
 * **Tier 2 (Semantic, Optional `--deep`):** Sends `AGENTS.md` + current rule pack excerpts to the user's LLM with a strict JSON schema to flag contradictions, vague/over-brittle rules ("right altitude"), and missing concrete examples.
 
 ### Architecture model (`mcp` / `health`)
-* **One model, in the repo:** `docs/architecture/model.json` lists the system's parts, the code paths that implement each, and how they connect. Brainstorm writes it (an applied proposal replaces it; an import starts it when there is none), and `docs/diagrams/system.excalidraw` is drawn from it. Redrawing replaces hand edits made to that drawing.
+* **One model, in the repo:** `docs/architecture/model.json` lists the system's parts, the code paths that implement each, and how they connect. Brainstorm writes it (an applied proposal replaces it; an import starts it when there is none), and the dashboard's **Diagrams** tab edits it: add parts, connect them, group them, Save. Where you put the parts on the canvas is kept next to it in `docs/architecture/layout.json`, which agents never touch. `docs/diagrams/system.excalidraw` is an export redrawn from the model on every change, for excalidraw.com; hand edits to that file are replaced.
 * **Agents work on the same model:** `manny mcp` is a small MCP server (stdio) with three tools: `architecture_get`, `architecture_update` (add, change or remove parts and connections; nothing is written unless the result is valid) and `architecture_check`. `manny sync` adds it to `.mcp.json`, `.codex/config.toml` and `.gemini/settings.json` as the server `manny` (define `[mcp.manny]` in `manny.toml` to replace it), and `AGENTS.md` tells agents to keep the model current.
 * **Drift check:** `manny health`, the dashboard's Diagrams tab and `architecture_check` list where model and code part ways: code paths that don't exist, folders under `crates/`, `apps/`, `packages/`, `services/` or `src/` that no part claims, and connections to unknown parts. It compares paths only; it does not read the code.
 
@@ -192,6 +192,11 @@ manny/
 
 [MIT](LICENSE)
 
+The desktop app bundles these, unmodified, from npm: [React Flow](https://reactflow.dev)
+(`@xyflow/react`, MIT) for the Diagrams canvas, [elkjs](https://github.com/kieler/elkjs)
+(EPL-2.0) for its Smart Layout, and [Mermaid](https://mermaid.js.org) (MIT) for data models.
+elkjs's source is at the link above.
+
 ### Project setup
 
 Creating a project (one click from the app, or `manny init`) adds what manny needs and never
@@ -222,16 +227,23 @@ endpoint, as in Settings), seeded with docs/PROJECT.md. CLIs run in an empty fol
 sees only the brief and the chat, and changes nothing. **Propose architecture** drafts:
 
 - ARCHITECTURE.md and rules, paths and commands for manny.toml;
-- a system map: an [Excalidraw](https://excalidraw.com) drawing, `docs/diagrams/system.excalidraw`;
+- a system map: the architecture model, `docs/architecture/model.json`;
 - a database diagram: Mermaid in `docs/diagrams/database.mmd`.
 
 You edit or untick anything, then Apply. manny writes only what you kept: the LLM describes the
 parts and their connections, and manny lays them out left to right. Importing an existing
-project's code writes the current system to `current.excalidraw` and `current-database.mmd`
-instead, so a proposal never overwrites it. The **Diagrams** tab shows both; **Edit** lets you
-move boxes, add parts and arrows, then **Save** writes the file. Excalidraw (MIT) is bundled with
-its fonts, so this works offline. The files also open at excalidraw.com and in its VS Code
-extension.
+project's code writes the current system to `docs/architecture/current.json` and
+`current-database.mmd` instead, so a proposal never overwrites it.
+
+The **Diagrams** tab shows both. The planned system opens in an editor: pick a kind of part on
+the left (person, app, service, database, queue, storage, external system) or drag it onto the
+canvas, drag from one part's handle to another to connect them, and select a part or connection
+to edit it on the right (label, technology, group, boundary, description, code paths). **Smart
+Layout** arranges everything left to right, **Focus** dims what the selection isn't connected to,
+and Delete removes the selection. **Save** checks the model and writes it with your layout;
+nothing is written if the model is invalid. The current system is shown read-only. It works
+offline. Each save also redraws `docs/diagrams/system.excalidraw`, which opens at
+[excalidraw.com](https://excalidraw.com) and in its VS Code extension.
 
 ## Monitoring and Ask manny
 

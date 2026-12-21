@@ -1,10 +1,12 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
+use manny_core::architecture;
 use manny_core::assistant::{self, Changes};
 use manny_core::brainstorm::{self, Choice, Msg, Plan, Review};
 use manny_core::check::Level;
 use manny_core::config::{self, Config, Global, GlobalImport};
 use manny_core::dashboard::{self, Promote};
+use manny_core::excalidraw::Graph;
 use manny_core::library::Target;
 use manny_core::settings::{self, Settings};
 use serde_json::Value;
@@ -561,62 +563,60 @@ fn open_terminal(name: &str, cmd: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What the Diagrams tab shows.
+/// The data models the Diagrams tab shows (Mermaid text; empty if missing).
 #[tauri::command]
 async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
     let root = project.root();
-    let modified = |rel: &str| {
-        std::fs::metadata(root.join(rel))
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as u64)
-    };
     let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
-    // Modified times, so the viewer reloads after an edit.
     Ok(serde_json::json!({
-        "system": modified(brainstorm::SYSTEM_FILE),
-        "current": modified(brainstorm::CURRENT_SYSTEM_FILE),
         "database": read(brainstorm::DATABASE_FILE),
         "current_database": read(brainstorm::CURRENT_DATABASE_FILE),
     }))
 }
 
-/// Where the architecture model and the code differ; empty when they match or there is no model.
+/// What the Diagrams editor shows: the planned model ("system") with its saved positions and
+/// drift, or the imported one ("current"), which is read-only and has neither.
 #[tauri::command]
-async fn architecture_drift(project: State<'_, Project>) -> Result<Vec<String>, String> {
+async fn architecture_model(which: String, project: State<'_, Project>) -> Result<Value, String> {
     let root = project.root();
-    blocking(move || Ok(manny_core::architecture::check(&root).unwrap_or_default())).await
+    blocking(move || {
+        let planned = match which.as_str() {
+            "system" => true,
+            "current" => false,
+            _ => anyhow::bail!("unknown model"),
+        };
+        let model = if planned {
+            architecture::load(&root)?
+        } else {
+            architecture::load_current(&root)?
+        };
+        let (layout, drift) = match &model {
+            Some(g) if planned => (
+                architecture::load_layout(&root, g),
+                architecture::drift(&root, g),
+            ),
+            _ => Default::default(),
+        };
+        Ok(serde_json::json!({ "model": model, "layout": layout, "drift": drift }))
+    })
+    .await
 }
 
-fn diagram_path(which: &str, project: &Project) -> Result<PathBuf, String> {
-    let rel = match which {
-        "system" => brainstorm::SYSTEM_FILE,
-        "current" => brainstorm::CURRENT_SYSTEM_FILE,
-        _ => return Err("unknown diagram".into()),
-    };
-    Ok(project.root().join(rel))
-}
-
-/// The .excalidraw file, for the diagram editor.
+/// Saves the editor's model and positions, and answers with the drift of what was saved. The
+/// model's size and text are bounded by `architecture::validate`; the layout is cut down to the
+/// model's parts. Nothing is written unless the model is valid.
 #[tauri::command]
-async fn read_diagram(which: String, project: State<'_, Project>) -> Result<String, String> {
-    let path = diagram_path(&which, &project)?;
-    std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// Saves the diagram editor's file.
-#[tauri::command]
-async fn save_diagram(
-    which: String,
-    file: String,
+async fn save_architecture(
+    model: Graph,
+    layout: Value,
     project: State<'_, Project>,
-) -> Result<(), String> {
-    if file.len() > 20 << 20 || !manny_core::excalidraw::is_file(&file) {
-        return Err("That isn't an Excalidraw diagram; nothing was saved".into());
-    }
-    let path = diagram_path(&which, &project)?;
-    std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display()))
+) -> Result<Vec<String>, String> {
+    let root = project.root();
+    blocking(move || {
+        architecture::save_edited(&root, &model, &layout)?;
+        Ok(architecture::drift(&root, &model))
+    })
+    .await
 }
 
 /// Apps started from Finder or a desktop launcher get a bare PATH, without Homebrew, nvm or
@@ -694,9 +694,8 @@ fn main() {
             save_architecture_review,
             brainstorm_apply,
             diagrams,
-            architecture_drift,
-            read_diagram,
-            save_diagram,
+            architecture_model,
+            save_architecture,
             ask_manny,
             accounts,
             kb_info,

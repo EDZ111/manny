@@ -1,46 +1,26 @@
 import { lazy, Suspense, useEffect, useId, useState } from "react";
-import { architectureDrift, diagrams, type Diagrams } from "./api";
+import { diagrams, type Diagrams } from "./api";
 
-// Excalidraw is large: load it only on this tab. Its fonts ship with the app (see predev/prebuild).
-(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = `${window.location.origin}/`;
-const Sketch = lazy(() => import("./Sketch"));
+// The editor brings React Flow and ELK: load it only on this tab.
+const Studio = lazy(() => import("./Studio"));
 
 const SIDES = [
-  {
-    which: "system",
-    title: "Planned system",
-    from: "the proposal you applied in Brainstorm",
-    file: "docs/diagrams/system.excalidraw",
-    db: "docs/diagrams/database.mmd",
-    empty: "Nothing planned yet. In Brainstorm, propose architectures, choose one and apply it.",
-  },
-  {
-    which: "current",
-    title: "Current system",
-    from: "your code, when you imported it in Brainstorm",
-    file: "docs/diagrams/current.excalidraw",
-    db: "docs/diagrams/current-database.mmd",
-    empty: "Not imported. For a project with code, Brainstorm starts by importing its current architecture.",
-  },
+  { which: "system", title: "Planned system", from: "docs/architecture/model.json, which Brainstorm writes and agents keep through the manny MCP tools", db: "docs/diagrams/database.mmd" },
+  { which: "current", title: "Current system", from: "your code, when you imported it in Brainstorm", db: "docs/diagrams/current-database.mmd" },
 ] as const;
 
-/** The planned and the current system: each an Excalidraw map plus a Mermaid data model. */
+/** The planned and the current system: each an architecture model plus a Mermaid data model. */
 export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstorm: () => void }) {
   const [d, setD] = useState<Diagrams | null>(null);
-  const [drift, setDrift] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     setD(null);
-    setDrift([]);
     setError(null);
     diagrams()
       .then((x) => live && setD(x))
       .catch((e) => live && setError(String(e)));
-    architectureDrift()
-      .then((x) => live && setDrift(x))
-      .catch(() => {});
     return () => {
       live = false;
     };
@@ -50,59 +30,24 @@ export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstor
   return (
     <>
       <p className="hint">
-        Brainstorm writes these. System maps are Excalidraw drawings: Edit to move boxes, add parts or arrows, then Save.
-        Data models are Mermaid text files you can edit in any editor.
+        The system map is the architecture model itself: add parts, connect them and Save. Data models are Mermaid text
+        files you can edit in any editor.
       </p>
       {SIDES.map((side) => {
-        const map = d[side.which];
         const db = side.which === "system" ? d.database : d.current_database;
         return (
           <section className="card diagram" key={side.which}>
             <h2>{side.title}</h2>
-            {!map && !db ? (
-              <div className="empty">
-                <p>{side.empty}</p>
-                <button type="button" onClick={onBrainstorm}>
-                  Open Brainstorm
-                </button>
-              </div>
-            ) : (
+            <p className="muted">From {side.from}.</p>
+            <h3>System map</h3>
+            <Suspense fallback={<p className="muted">Loading the editor…</p>}>
+              <Studio which={side.which} onBrainstorm={onBrainstorm} />
+            </Suspense>
+            {db && (
               <>
-                <p className="muted">From {side.from}.</p>
-                {map ? (
-                  <>
-                    <h3>System map</h3>
-                    <p className="muted">Who uses it, the parts, and how they talk. {side.file}</p>
-                    <Suspense fallback={<p className="muted">Loading the drawing…</p>}>
-                      <Sketch which={side.which} version={map} />
-                    </Suspense>
-                    {side.which === "system" && drift.length > 0 && (
-                      <>
-                        <h3>Model and code differ</h3>
-                        <p className="muted">
-                          This map is drawn from docs/architecture/model.json, which agents keep through the manny MCP
-                          tools. Saving edits made here changes the drawing only.
-                        </p>
-                        <ul>
-                          {drift.map((x) => (
-                            <li key={x}>{x}</li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <p className="muted">No system map.</p>
-                )}
-                {db ? (
-                  <>
-                    <h3>Data model</h3>
-                    <p className="muted">The tables and how they relate. {side.db}</p>
-                    <Mermaid text={db} />
-                  </>
-                ) : (
-                  <p className="muted">No data model.</p>
-                )}
+                <h3>Data model</h3>
+                <p className="muted">The tables and how they relate. {side.db}</p>
+                <Mermaid text={db} />
               </>
             )}
           </section>

@@ -101,13 +101,13 @@ export interface Proposal {
   system: SystemGraph;
   database: string;
 }
-/** The system diagram as the LLM describes it; manny lays it out into an .excalidraw file. */
+/** The system as the LLM describes it; it becomes the architecture model. */
 export interface SystemGraph {
   nodes: { id: string; label: string; kind: string; tech: string; description?: string; code?: string[] }[];
   edges: { from: string; to: string; label: string }[];
 }
-/** `system` and `current` are the .excalidraw files' modification times (ms), or null if missing. */
-export interface Diagrams { system: number | null; current: number | null; database: string; current_database: string }
+/** The data models, as Mermaid text; empty if missing. */
+export interface Diagrams { database: string; current_database: string }
 export const brainstormChat = (llmName: string, history: Msg[]) => invoke<string>("brainstorm_chat", { llmName, history });
 export const brainstormPropose = (llmName: string, history: Msg[], choice: Choice | null) =>
   invoke<Proposal>("brainstorm_propose", { llmName, history, choice });
@@ -131,12 +131,17 @@ export const reviewArchitecture = (llmName: string) => invoke<Review>("review_ar
 export const saveArchitectureReview = (review: Review) => invoke<string[]>("save_architecture_review", { review });
 export const brainstormApply = (plan: Proposal) => invoke<string[]>("brainstorm_apply", { plan });
 export const diagrams = () => invoke<Diagrams>("diagrams");
-/** Where the architecture model (docs/architecture/model.json) and the code differ. */
-export const architectureDrift = () => invoke<string[]>("architecture_drift");
-/** The .excalidraw file of the planned or the current system. */
-export const readDiagram = (which: "system" | "current") => invoke<string>("read_diagram", { which });
-/** Rejects unless `file` is an Excalidraw file. */
-export const saveDiagram = (which: "system" | "current", file: string) => invoke<void>("save_diagram", { which, file });
+/** The architecture model: docs/architecture/model.json, or the imported current system. */
+export interface ModelNode { id: string; label: string; kind: string; tech: string; group: string; boundary: string; description: string; code: string[] }
+export interface ModelEdge { from: string; to: string; label: string }
+export interface Model { nodes: ModelNode[]; edges: ModelEdge[] }
+/** Canvas positions by part id (docs/architecture/layout.json). */
+export type Layout = Record<string, { x: number; y: number }>;
+/** `model` is null when there is none. The current system has no saved layout and no drift. */
+export interface ArchitectureView { model: Model | null; layout: Layout; drift: string[] }
+export const architectureModel = (which: "system" | "current") => invoke<ArchitectureView>("architecture_model", { which });
+/** Resolves to the drift of the saved model; rejects with what makes the model invalid, and then nothing was saved. */
+export const saveArchitecture = (model: Model, layout: Layout) => invoke<string[]>("save_architecture", { model, layout });
 
 // Ask manny.
 export interface RuleLists { advisory: string[]; protected: string[]; create_only: string[]; blocked: string[]; verify: string[] }

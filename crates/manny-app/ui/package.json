@@ -4,15 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "predev": "node -e \"require('fs').cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts','public/fonts',{recursive:true,filter:p=>!p.includes('Xiaolai')})\"",
     "dev": "vite",
-    "prebuild": "node -e \"require('fs').cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts','public/fonts',{recursive:true,filter:p=>!p.includes('Xiaolai')})\"",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@excalidraw/excalidraw": "^0.18.1",
     "@tauri-apps/api": "^2.13.0",
+    "@xyflow/react": "^13.1.0",
+    "elkjs": "^0.12.2",
     "mermaid": "^11.17.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

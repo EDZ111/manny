@@ -1,5 +1,3 @@
 /gen
 /ui/node_modules
 /ui/dist
-# Excalidraw's fonts, copied from node_modules by predev/prebuild
-/ui/public/fonts

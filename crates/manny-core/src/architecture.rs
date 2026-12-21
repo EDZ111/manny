@@ -1,16 +1,24 @@
 //! The architecture model: the system's parts, the code that implements each and how they
 //! connect, kept as a file in the repo. The CLI, the app and the MCP server (`manny mcp`) all
 //! read and change it through this module, so agents work on the same model the dashboard shows.
-//! The Excalidraw drawing is a rendered view of it.
+//! The app's Diagrams editor edits it; the Excalidraw file is an export drawn from it.
 
 use crate::brainstorm::{write_file, SYSTEM_FILE};
 use crate::excalidraw::{self, Edge, Graph};
 use anyhow::{bail, Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub const MODEL_FILE: &str = "docs/architecture/model.json";
+/// Where the app's editor keeps the positions of the model's parts. Display only: the MCP tools
+/// and the drift check never read or write it.
+pub const LAYOUT_FILE: &str = "docs/architecture/layout.json";
+/// The system as it was when the code was imported, in the model's shape. Read-only in the app.
+pub const CURRENT_MODEL_FILE: &str = "docs/architecture/current.json";
+/// Canvas coordinates beyond this are dropped: no real layout is a million pixels wide.
+const MAX_COORD: f64 = 1_000_000.0;
 
 const MAX_NODES: usize = 200;
 const MAX_EDGES: usize = 500;
@@ -24,20 +32,77 @@ const UNIT_DIRS: &[&str] = &["crates", "apps", "packages", "services", "src"];
 
 /// The model, or `None` when the project has none yet.
 pub fn load(root: &Path) -> Result<Option<Graph>> {
-    let path = root.join(MODEL_FILE);
+    read(root, MODEL_FILE)
+}
+
+/// The imported current system, or `None` when the project has none.
+pub fn load_current(root: &Path) -> Result<Option<Graph>> {
+    read(root, CURRENT_MODEL_FILE)
+}
+
+fn read(root: &Path, rel: &str) -> Result<Option<Graph>> {
+    let path = root.join(rel);
     if !path.exists() {
         return Ok(None);
     }
-    let raw =
-        std::fs::read_to_string(&path).with_context(|| format!("cannot read {MODEL_FILE}"))?;
-    Ok(Some(serde_json::from_str(&raw).with_context(|| {
-        format!("{MODEL_FILE} is not a valid model")
-    })?))
+    let raw = std::fs::read_to_string(&path).with_context(|| format!("cannot read {rel}"))?;
+    Ok(Some(
+        serde_json::from_str(&raw).with_context(|| format!("{rel} is not a valid model"))?,
+    ))
 }
 
-/// Writes the model and redraws its Excalidraw view.
-// shortcut: redrawing replaces the whole drawing, so boxes moved or added by hand in the
-// Excalidraw view are lost; keep positions per node id once people edit both.
+/// Where a part sits on the editor's canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Pos {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Positions by part id.
+pub type Layout = BTreeMap<String, Pos>;
+
+/// The usable part of a layout someone else wrote (the webview, or a hand-edited file): positions
+/// of parts that exist, with finite coordinates on a sane canvas. Everything else is dropped, and
+/// the editor places those parts itself.
+pub fn clean_layout(g: &Graph, raw: &Value) -> Layout {
+    let Some(o) = raw.as_object() else {
+        return Layout::new();
+    };
+    // Walks the model, not the input, so the result is never larger than the model.
+    g.nodes
+        .iter()
+        .filter_map(|n| {
+            let p = o.get(&n.id)?;
+            let (x, y) = (p.get("x")?.as_f64()?, p.get("y")?.as_f64()?);
+            let ok = |v: f64| v.is_finite() && v.abs() <= MAX_COORD;
+            (ok(x) && ok(y)).then(|| (n.id.clone(), Pos { x, y }))
+        })
+        .collect()
+}
+
+/// The saved positions for `g`; empty when there are none or the file can't be read.
+pub fn load_layout(root: &Path, g: &Graph) -> Layout {
+    std::fs::read_to_string(root.join(LAYOUT_FILE))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .map(|v| clean_layout(g, &v))
+        .unwrap_or_default()
+}
+
+/// The editor's save: the model if it is valid, then the positions of its parts.
+// shortcut: replaces the whole model, so a change an agent made through MCP while the editor was
+// open is overwritten; compare a version or the file's mtime on save if that happens in practice.
+pub fn save_edited(root: &Path, g: &Graph, layout: &Value) -> Result<Vec<String>> {
+    validate(g)?;
+    let mut wrote = save(root, g)?;
+    let layout = serde_json::to_string_pretty(&clean_layout(g, layout))? + "\n";
+    write_file(root, LAYOUT_FILE, &layout)?;
+    wrote.push(LAYOUT_FILE.to_string());
+    Ok(wrote)
+}
+
+/// Writes the model and redraws its Excalidraw file, an export for excalidraw.com and its editor
+/// plugins: the redraw replaces the whole drawing, and the app edits the model, not this file.
 pub fn save(root: &Path, g: &Graph) -> Result<Vec<String>> {
     write_file(root, MODEL_FILE, &(serde_json::to_string_pretty(g)? + "\n"))?;
     write_file(root, SYSTEM_FILE, &excalidraw::to_json(g))?;
