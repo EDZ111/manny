@@ -232,9 +232,12 @@ pub fn propose(root: &Path, llm: &Llm, history: &[Msg], choice: Option<&Choice>)
 
 /// How the LLM describes a system diagram ([`Graph`]).
 const SYSTEM_HINT: &str = concat!(
-    "{\"nodes\": [{\"id\": \"api\", \"label\": \"Orders API\", \"kind\": \"user|client|service|database|queue|storage|external\", \"tech\": \"e.g. Laravel 12\"}], ",
-    "\"edges\": [{\"from\": \"web\", \"to\": \"api\", \"label\": \"what flows, e.g. REST/JSON\"}]}. ",
-    "Between 3 and 15 nodes: who uses it, the apps, the services, data stores, queues and outside services; ",
+    "{\"nodes\": [{\"id\": \"api\", \"label\": \"Orders API\", \"kind\": \"user|client|service|database|queue|storage|external\", \"tech\": \"e.g. Laravel 12\", \"group\": \"e.g. Backend\", \"boundary\": \"e.g. AWS Cloud\"}], ",
+    "\"edges\": [{\"from\": \"web\", \"to\": \"api\", \"label\": \"REST\"}]}. ",
+    "Between 3 and 12 nodes: who uses it, the apps, the services, data stores, queues and outside services. ",
+    "Parts that work together share a group (Frontend, Backend, Data, Analytics); a group holds 1 to 6 parts. ",
+    "boundary is where a part runs (AWS Cloud, On-premises, User's device); leave group and boundary empty for users and outside services. ",
+    "Labels up to 3 words, tech up to 4 words, edge labels 1 to 3 words (REST, SQL, enqueue, webhook); ",
     "edges point from the caller to what it calls"
 );
 

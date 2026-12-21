@@ -22,6 +22,7 @@ fn graph(nodes: &[(&str, &str)]) -> Graph {
                 label: id.into(),
                 kind: kind.into(),
                 tech: String::new(),
+                ..Default::default()
             })
             .collect(),
         edges: nodes

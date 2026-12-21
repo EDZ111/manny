@@ -612,8 +612,6 @@ async fn save_diagram(
     std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-
-
 /// Apps started from Finder or a desktop launcher get a bare PATH, without Homebrew, nvm or
 /// ~/.local/bin, so `node`, `claude`, `codex` and `gemini` aren't found. Take the login shell's.
 #[cfg(unix)]
