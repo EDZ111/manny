@@ -266,6 +266,8 @@ system: {
       return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.excalidraw", "docs/diagrams/database.mmd"];
     case "diagrams":
       return { system: mockDb ? 1 : null, current: mockCurrentDb ? 1 : null, database: mockDb, current_database: mockCurrentDb };
+    case "architecture_drift":
+      return mockDb ? ["part `api`: code path `apps/api` does not exist", "`apps/worker` is claimed by no part; add it to a part's code paths, or add a part for it"] : [];
     case "read_diagram":
       return JSON.stringify(mockSketch);
     case "save_diagram":

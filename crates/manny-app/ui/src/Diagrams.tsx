@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useState } from "react";
-import { diagrams, type Diagrams } from "./api";
+import { architectureDrift, diagrams, type Diagrams } from "./api";
 
 // Excalidraw is large: load it only on this tab. Its fonts ship with the app (see predev/prebuild).
 (window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = `${window.location.origin}/`;
@@ -27,15 +27,20 @@ const SIDES = [
 /** The planned and the current system: each an Excalidraw map plus a Mermaid data model. */
 export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstorm: () => void }) {
   const [d, setD] = useState<Diagrams | null>(null);
+  const [drift, setDrift] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     setD(null);
+    setDrift([]);
     setError(null);
     diagrams()
       .then((x) => live && setD(x))
       .catch((e) => live && setError(String(e)));
+    architectureDrift()
+      .then((x) => live && setDrift(x))
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -71,6 +76,20 @@ export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstor
                     <Suspense fallback={<p className="muted">Loading the drawing…</p>}>
                       <Sketch which={side.which} version={map} />
                     </Suspense>
+                    {side.which === "system" && drift.length > 0 && (
+                      <>
+                        <h3>Model and code differ</h3>
+                        <p className="muted">
+                          This map is drawn from docs/architecture/model.json, which agents keep through the manny MCP
+                          tools. Saving edits made here changes the drawing only.
+                        </p>
+                        <ul>
+                          {drift.map((x) => (
+                            <li key={x}>{x}</li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
                   </>
                 ) : (
                   <p className="muted">No system map.</p>

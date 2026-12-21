@@ -6,6 +6,7 @@
 //! CLIs run through [`Llm`], in an empty folder: the agent sees only the prompt and writes
 //! nothing. manny writes the files, and only what the user accepted.
 
+use crate::architecture;
 use crate::config;
 use crate::excalidraw::{self, Graph};
 use crate::llm::Llm;
@@ -17,7 +18,8 @@ use std::process::Command;
 
 pub const ARCHITECTURE_FILE: &str = "ARCHITECTURE.md";
 /// The planned system (from an applied proposal) and the current one (from an import) are kept
-/// apart, so applying a proposal never replaces the map of what exists.
+/// apart, so applying a proposal never replaces the map of what exists. The planned system's
+/// drawing is rendered from the architecture model ([`architecture::MODEL_FILE`]).
 pub const SYSTEM_FILE: &str = "docs/diagrams/system.excalidraw";
 pub const DATABASE_FILE: &str = "docs/diagrams/database.mmd";
 pub const CURRENT_SYSTEM_FILE: &str = "docs/diagrams/current.excalidraw";
@@ -124,40 +126,27 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<Vec<String>> {
     config::add_to_lists(root, &additions)?;
     std::fs::write(root.join(ARCHITECTURE_FILE), &plan.architecture_md)?;
     let mut wrote = vec![config::FILE.to_string(), ARCHITECTURE_FILE.to_string()];
-    wrote.extend(write_diagrams(
-        root,
-        &plan.system,
-        &plan.database,
-        SYSTEM_FILE,
-        DATABASE_FILE,
-    )?);
+    // The planned system becomes the architecture model; its drawing is rendered from it.
+    if !plan.system.is_empty() {
+        wrote.extend(architecture::replace(root, &plan.system)?);
+    }
+    wrote.extend(write_database(root, &plan.database, DATABASE_FILE)?);
     Ok(wrote)
 }
 
-fn write_file(root: &Path, rel: &str, text: &str) -> Result<()> {
+pub(crate) fn write_file(root: &Path, rel: &str, text: &str) -> Result<()> {
     let path = root.join(rel);
     std::fs::create_dir_all(path.parent().expect("a file under the root"))?;
     std::fs::write(&path, text).with_context(|| format!("cannot write {rel}"))
 }
 
-/// Writes the system diagram and the database diagram, each only when there is one.
-fn write_diagrams(
-    root: &Path,
-    system: &Graph,
-    database: &str,
-    system_file: &str,
-    db_file: &str,
-) -> Result<Vec<String>> {
-    let mut wrote = vec![];
-    if !system.is_empty() {
-        write_file(root, system_file, &excalidraw::to_json(system))?;
-        wrote.push(system_file.to_string());
+/// Writes the database diagram, if there is one.
+fn write_database(root: &Path, database: &str, db_file: &str) -> Result<Option<String>> {
+    if database.trim().is_empty() {
+        return Ok(None);
     }
-    if !database.trim().is_empty() {
-        write_file(root, db_file, &(database.trim().to_string() + "\n"))?;
-        wrote.push(db_file.to_string());
-    }
-    Ok(wrote)
+    write_file(root, db_file, &(database.trim().to_string() + "\n"))?;
+    Ok(Some(db_file.to_string()))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -232,7 +221,7 @@ pub fn propose(root: &Path, llm: &Llm, history: &[Msg], choice: Option<&Choice>)
 
 /// How the LLM describes a system diagram ([`Graph`]).
 const SYSTEM_HINT: &str = concat!(
-    "{\"nodes\": [{\"id\": \"api\", \"label\": \"Orders API\", \"kind\": \"user|client|service|database|queue|storage|external\", \"tech\": \"e.g. Laravel 12\", \"group\": \"e.g. Backend\", \"boundary\": \"e.g. AWS Cloud\"}], ",
+    "{\"nodes\": [{\"id\": \"api\", \"label\": \"Orders API\", \"kind\": \"user|client|service|database|queue|storage|external\", \"tech\": \"e.g. Laravel 12\", \"group\": \"e.g. Backend\", \"boundary\": \"e.g. AWS Cloud\", \"description\": \"what it does, one sentence\", \"code\": [\"repo paths that implement it; empty if not built yet\"]}], ",
     "\"edges\": [{\"from\": \"web\", \"to\": \"api\", \"label\": \"REST\"}]}. ",
     "Between 3 and 12 nodes: who uses it, the apps, the services, data stores, queues and outside services. ",
     "Parts that work together share a group (Frontend, Backend, Data, Analytics); a group holds 1 to 6 parts. ",
@@ -514,13 +503,16 @@ pub fn save_review(root: &Path, r: &Review) -> Result<Vec<String>> {
     }
     write_file(root, CURRENT_FILE, &md)?;
     let mut wrote = vec![CURRENT_FILE.to_string()];
-    wrote.extend(write_diagrams(
-        root,
-        &r.system,
-        &r.database,
-        CURRENT_SYSTEM_FILE,
-        CURRENT_DATABASE_FILE,
-    )?);
+    if !r.system.is_empty() {
+        write_file(root, CURRENT_SYSTEM_FILE, &excalidraw::to_json(&r.system))?;
+        wrote.push(CURRENT_SYSTEM_FILE.to_string());
+        // A project with no plan yet starts its architecture model from the code as it is;
+        // applying a proposal later replaces it.
+        if !root.join(architecture::MODEL_FILE).exists() && !root.join(SYSTEM_FILE).exists() {
+            wrote.extend(architecture::save(root, &r.system)?);
+        }
+    }
+    wrote.extend(write_database(root, &r.database, CURRENT_DATABASE_FILE)?);
     Ok(wrote)
 }
 

@@ -582,6 +582,13 @@ async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
     }))
 }
 
+/// Where the architecture model and the code differ; empty when they match or there is no model.
+#[tauri::command]
+async fn architecture_drift(project: State<'_, Project>) -> Result<Vec<String>, String> {
+    let root = project.root();
+    blocking(move || Ok(manny_core::architecture::check(&root).unwrap_or_default())).await
+}
+
 fn diagram_path(which: &str, project: &Project) -> Result<PathBuf, String> {
     let rel = match which {
         "system" => brainstorm::SYSTEM_FILE,
@@ -687,6 +694,7 @@ fn main() {
             save_architecture_review,
             brainstorm_apply,
             diagrams,
+            architecture_drift,
             read_diagram,
             save_diagram,
             ask_manny,

@@ -29,6 +29,11 @@ pub struct Node {
     pub group: String,
     /// Where the part runs, e.g. "AWS Cloud" or "On-premises". Empty for users and outside services.
     pub boundary: String,
+    /// What the part does, in a sentence. Not drawn.
+    pub description: String,
+    /// Repo-relative files or directories that implement the part. Not drawn; the drift check
+    /// in [`crate::architecture`] compares them with the code.
+    pub code: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -573,6 +578,7 @@ mod tests {
             tech: String::new(),
             group: group.into(),
             boundary: boundary.into(),
+            ..Default::default()
         }
     }
     fn edge(a: &str, b: &str, label: &str) -> Edge {

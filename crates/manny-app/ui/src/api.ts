@@ -103,7 +103,7 @@ export interface Proposal {
 }
 /** The system diagram as the LLM describes it; manny lays it out into an .excalidraw file. */
 export interface SystemGraph {
-  nodes: { id: string; label: string; kind: string; tech: string }[];
+  nodes: { id: string; label: string; kind: string; tech: string; description?: string; code?: string[] }[];
   edges: { from: string; to: string; label: string }[];
 }
 /** `system` and `current` are the .excalidraw files' modification times (ms), or null if missing. */
@@ -131,6 +131,8 @@ export const reviewArchitecture = (llmName: string) => invoke<Review>("review_ar
 export const saveArchitectureReview = (review: Review) => invoke<string[]>("save_architecture_review", { review });
 export const brainstormApply = (plan: Proposal) => invoke<string[]>("brainstorm_apply", { plan });
 export const diagrams = () => invoke<Diagrams>("diagrams");
+/** Where the architecture model (docs/architecture/model.json) and the code differ. */
+export const architectureDrift = () => invoke<string[]>("architecture_drift");
 /** The .excalidraw file of the planned or the current system. */
 export const readDiagram = (which: "system" | "current") => invoke<string>("read_diagram", { which });
 /** Rejects unless `file` is an Excalidraw file. */

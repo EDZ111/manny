@@ -96,6 +96,11 @@ A structured, BYO-LLM interview for new projects that compiles architectural dec
 * **Tier 1 (Deterministic, Instant):** Checks context bloat, missing verification commands, advisory-only `"NEVER/MUST"` rules lacking hooks, deprecated prompt boilerplate, security hygiene, and config parity.
 * **Tier 2 (Semantic, Optional `--deep`):** Sends `AGENTS.md` + current rule pack excerpts to the user's LLM with a strict JSON schema to flag contradictions, vague/over-brittle rules ("right altitude"), and missing concrete examples.
 
+### Architecture model (`mcp` / `health`)
+* **One model, in the repo:** `docs/architecture/model.json` lists the system's parts, the code paths that implement each, and how they connect. Brainstorm writes it (an applied proposal replaces it; an import starts it when there is none), and `docs/diagrams/system.excalidraw` is drawn from it. Redrawing replaces hand edits made to that drawing.
+* **Agents work on the same model:** `manny mcp` is a small MCP server (stdio) with three tools: `architecture_get`, `architecture_update` (add, change or remove parts and connections; nothing is written unless the result is valid) and `architecture_check`. `manny sync` adds it to `.mcp.json`, `.codex/config.toml` and `.gemini/settings.json` as the server `manny` (define `[mcp.manny]` in `manny.toml` to replace it), and `AGENTS.md` tells agents to keep the model current.
+* **Drift check:** `manny health`, the dashboard's Diagrams tab and `architecture_check` list where model and code part ways: code paths that don't exist, folders under `crates/`, `apps/`, `packages/`, `services/` or `src/` that no part claims, and connections to unknown parts. It compares paths only; it does not read the code.
+
 ### E. Project Templating (`init`)
 * Define reusable stack templates (e.g., `rust-cli`, `nextjs-pnpm`, `python-api`) containing canonical `manny.toml` rules, `AGENTS.md` sections, and shared Agent Skills.
 * Scaffold a fully aligned, hook-wired repo in one command.
@@ -168,6 +173,7 @@ manny/
 | `manny hook --agent <name>` | Deterministic hook evaluator reading tool payloads from `stdin`. |
 | `manny verify` | Run post-turn deterministic verification (git diff boundaries, secrets, tests). |
 | `manny watch` | Watch active repositories for protected-path changes and log violations. |
+| `manny mcp` | MCP server on stdio: agents read, change and check the architecture model. `manny sync` registers it with every agent. |
 | `manny ui` | Launch the `manny-app` desktop dashboard. |
 | `manny update` | Fetch the latest provider and security rule packs. |
 
