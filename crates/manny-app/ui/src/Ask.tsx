@@ -16,7 +16,7 @@ const LISTS: [ListKey, string][] = [
 ];
 
 /** Ask manny about the project; it answers from the rules, checks and agent activity. */
-export function AskView({ root, onApplied }: { root: string; onApplied: () => void }) {
+export function AskView({ root, question, onApplied }: { root: string; question: string; onApplied: () => void }) {
   const [llms, llm, setLlm] = useLlm();
   const [history, setHistory] = useState<Msg[]>(chats.get(root) ?? []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,6 +81,7 @@ export function AskView({ root, onApplied }: { root: string; onApplied: () => vo
         <Chat
           history={history}
           busy={!!busy}
+          initial={question}
           empty="Ask what agents have been doing, why something was blocked, or how to tighten the rules."
           onSend={send}
         />
@@ -129,7 +130,7 @@ function FixReview({ fixes, busy, onApply, onCancel }: { fixes: Changes; busy: b
         </div>
       )}
       <div className="row">
-        <button type="button" onClick={() => onApply(accepted())} disabled={busy || picked.size === 0}>
+        <button type="button" className="primary" onClick={() => onApply(accepted())} disabled={busy || picked.size === 0}>
           Apply {picked.size} change{picked.size === 1 ? "" : "s"}
         </button>
         <button type="button" className="secondary" onClick={onCancel} disabled={busy}>

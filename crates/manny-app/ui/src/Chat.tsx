@@ -58,8 +58,8 @@ export function LlmPicker({ llms, llm, onChange, disabled }: { llms: string[]; l
 }
 
 /** A message list and composer. Enter sends, Shift+Enter starts a new line. */
-export function Chat({ history, busy, empty, onSend }: { history: Msg[]; busy: boolean; empty: string; onSend: (text: string) => void }) {
-  const [draft, setDraft] = useState("");
+export function Chat({ history, busy, empty, initial = "", onSend }: { history: Msg[]; busy: boolean; empty: string; initial?: string; onSend: (text: string) => void }) {
+  const [draft, setDraft] = useState(initial);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -96,7 +96,7 @@ export function Chat({ history, busy, empty, onSend }: { history: Msg[]; busy: b
             }
           }}
         />
-        <button type="button" onClick={send} disabled={busy || !draft.trim()}>
+        <button type="button" className="primary" onClick={send} disabled={busy || !draft.trim()}>
           Send
         </button>
       </div>

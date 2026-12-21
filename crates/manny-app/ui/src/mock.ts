@@ -45,6 +45,8 @@ const mockDrift = () => [
   ...(mockModel.nodes.some((n) => n.id === "api") ? ["part `api`: code path `apps/api` does not exist"] : []),
   "`apps/worker` is claimed by no part; add it to a part's code paths, or add a part for it",
 ];
+// Projects with a planned system; the others start at Brainstorm on the Journey.
+const planned = new Set(["/Users/dev/code/docs-site", "/Users/dev/code/mobile-app"]);
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -286,15 +288,18 @@ system: {
         },
       ];
     case "brainstorm_apply":
+      planned.add(current);
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
       return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.excalidraw", "docs/diagrams/database.mmd"];
     case "diagrams":
       return { database: mockDb, current_database: mockCurrentDb };
     case "architecture_model":
+      if (args.which === "system" && !planned.has(current)) return { model: null, layout: {}, drift: [] };
       if (args.which === "system") return { model: mockModel, layout: mockLayout, drift: mockDrift() };
       // The current system appears once it has been imported in Brainstorm.
       return { model: mockCurrentDb ? { nodes: mockModel.nodes.slice(0, 6).map((n) => ({ ...n, group: "", boundary: "" })), edges: mockModel.edges.slice(0, 4) } : null, layout: {}, drift: [] };
     case "save_architecture": {
+      planned.add(current);
       const model = args.model as typeof mockModel;
       // The backend's checks, in short: enough to see an error in the editor.
       const empty = model.nodes.find((n) => !n.id.trim());

@@ -24,7 +24,7 @@
 .studio-left .muted { margin: 0 4px; }
 .studio .icon { flex: none; display: block; }
 
-/* Quiet buttons: the app's generic button is a filled navy pill, too loud for a tool surface. */
+/* Quiet buttons: the app's generic button has a border and padding too large for a tool surface. */
 .studio button.tool, .studio button.pick {
   display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 6px; background: none;
   color: var(--text); font: inherit; font-size: 13px; padding: 6px 8px; cursor: pointer; white-space: nowrap;

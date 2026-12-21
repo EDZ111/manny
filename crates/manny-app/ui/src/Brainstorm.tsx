@@ -14,6 +14,7 @@ import {
   type Review,
 } from "./api";
 import { Mermaid } from "./Diagrams";
+import { Check } from "./Journey";
 import { Chat, LlmPicker, useLlm } from "./Chat";
 
 // shortcut: chats live in memory, per project, until the app quits; persist them if people want
@@ -134,7 +135,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
       <ol className="steps" aria-label="Brainstorm steps">
         {steps.map(([id, label], i) => (
           <li key={id} className={i < at ? "done" : i === at ? "current" : undefined} aria-current={i === at ? "step" : undefined}>
-            <span className="n" aria-hidden="true">{i < at ? "✓" : i + 1}</span>
+            <span className="n" aria-hidden="true">{i < at ? <Check /> : i + 1}</span>
             {label}
             {i < at && <span className="sr-only"> (done)</span>}
           </li>
@@ -153,7 +154,7 @@ export function BrainstormView({ root, onDiagrams }: { root: string; onDiagrams:
       </p>
       {needsImport && !review && (
         <div className="row">
-          <button type="button" onClick={importCurrent} disabled={!!busy}>
+          <button type="button" className="primary" onClick={importCurrent} disabled={!!busy}>
             Import current architecture
           </button>
           <span className="muted">Takes a few minutes.</span>
@@ -269,7 +270,7 @@ function ReviewPanel({ review, busy, onSave, onCancel }: { review: Review; busy:
         {review.database.trim() ? " and this data model" : ""} (shown on the Diagrams tab as the current system). Proposals start from it.
       </p>
       <div className="row">
-        <button type="button" onClick={() => onSave({ ...review, summary, issues: review.issues.filter((_, n) => !dropped.has(n)) })} disabled={busy || !summary.trim()}>
+        <button type="button" className="primary" onClick={() => onSave({ ...review, summary, issues: review.issues.filter((_, n) => !dropped.has(n)) })} disabled={busy || !summary.trim()}>
           Save current architecture
         </button>
         <button type="button" className="link" onClick={onCancel} disabled={busy}>
@@ -312,7 +313,7 @@ function Options({ options, busy, onChoose, onBack }: { options: Choice[]; busy:
                 ))}
               </p>
             )}
-            <button type="button" onClick={() => onChoose(o)} disabled={busy}>
+            <button type="button" className="primary" onClick={() => onChoose(o)} disabled={busy}>
               Choose {o.name}
             </button>
           </article>
@@ -408,7 +409,7 @@ function ProposalReview({
         replace earlier planned ones; the imported current system is kept.
       </p>
       <div className="row">
-        <button type="button" onClick={() => onApply(accepted())} disabled={busy || !md.trim()}>
+        <button type="button" className="primary" onClick={() => onApply(accepted())} disabled={busy || !md.trim()}>
           Apply
         </button>
         <button type="button" className="secondary" onClick={onCancel} disabled={busy}>

@@ -51,7 +51,7 @@ export function BriefView({ root }: { root: string }) {
         <button type="button" onClick={load}>
           Import file…
         </button>
-        <button type="button" onClick={save} disabled={!dirty}>
+        <button type="button" className="primary" onClick={save} disabled={!dirty}>
           {dirty ? "Save" : "Saved"}
         </button>
       </div>

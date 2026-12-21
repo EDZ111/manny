@@ -72,7 +72,7 @@ export function LibraryView({ onNewProject }: { onNewProject: (template: string)
       <main className="library">
         <nav className="library-list" aria-label="Library">
           <button className={`project ${selected === "global" ? "active" : ""}`} onClick={() => setSelected("global")}>
-            🌐 Global (all projects)
+            Global (all projects)
           </button>
           <h2 className="sidebar-title">Templates</h2>
           {lib?.templates.map((t) => (
@@ -275,7 +275,7 @@ function RuleSetForm({
       )}
 
       <h3>Rules</h3>
-      {area("advisory", "Advisory rules", "One per line. Compiled into AGENTS.md.", 4)}
+      {area("advisory", "Guidance", "One per line. Compiled into AGENTS.md.", 4)}
       {area("protected", "Protected paths", "Globs agents must not edit, one per line.")}
       {area("create_only", "Create-only paths", "Agents may add files here but not change existing ones.", 2)}
       {area("blocked", "Blocked commands", "One per line.")}

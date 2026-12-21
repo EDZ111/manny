@@ -125,7 +125,7 @@ export function NewProjectView({ initialTemplate, onCreated }: { initialTemplate
 /** Checklist of global settings to import. Imports stay live: later edits to them reach the project. */
 function GlobalPicker({ global, value, onChange }: { global: RuleSet; value: GlobalImport; onChange: (v: GlobalImport) => void }) {
   const sections = [
-    ["rules", "Advisory rules", global.rules.advisory],
+    ["rules", "Guidance", global.rules.advisory],
     ["paths", "Protected and create-only paths", [...global.paths.protected, ...global.paths.create_only]],
     ["commands", "Blocked and verify commands", [...global.commands.blocked, ...global.commands.verify]],
   ] as const;
