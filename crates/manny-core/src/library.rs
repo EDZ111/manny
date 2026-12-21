@@ -163,10 +163,10 @@ Tech stack, hosting, budget, deadlines, compliance.
 
 /// The files a manny project needs. Never touches an existing file, except to add the secret-file
 /// lines to .gitignore. A README is only added to an empty folder.
-fn scaffold(root: &Path, was_empty: bool, name: &str) -> Result<()> {
-    let brief = root.join(BRIEF);
+fn scaffold(root: &Path, was_empty: bool, name: &str, brief_rel: &str) -> Result<()> {
+    let brief = root.join(brief_rel);
     if !brief.exists() {
-        std::fs::create_dir_all(brief.parent().expect("BRIEF has a folder"))?;
+        std::fs::create_dir_all(brief.parent().expect("a file path has a folder"))?;
         std::fs::write(&brief, BRIEF_STUB)?;
     }
     let gitignore = root.join(".gitignore");
@@ -241,12 +241,19 @@ pub fn create_project(
             let dir = dir
                 .canonicalize()
                 .with_context(|| format!("{} does not exist", dir.display()))?;
-            if let Some(found) = config::find_root(&dir) {
-                bail!(
-                    "{} is already inside the manny project {}",
+            match config::find_root(&dir) {
+                // Already a manny project: just open it.
+                Some(found) if found == dir && dir.join(crate::sync::LOCK_FILE).exists() => {
+                    return crate::dashboard::add_project(&dir);
+                }
+                // manny.toml but never synced (e.g. an earlier setup stopped): finish the setup.
+                Some(found) if found == dir => {}
+                Some(found) => bail!(
+                    "{} is inside the manny project {}; open that one instead",
                     dir.display(),
                     found.display()
-                );
+                ),
+                None => {}
             }
             dir
         }
@@ -256,20 +263,84 @@ pub fn create_project(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    scaffold(&root, was_empty, &name)?;
 
-    let mut doc: toml_edit::DocumentMut = crate::sync::template(&root, template)?.parse()?;
-    if doc.get("project").and_then(|p| p.get("brief")).is_none() {
-        doc["project"]["brief"] = toml_edit::value(BRIEF);
+    let toml_path = root.join(config::FILE);
+    let fresh = !toml_path.exists();
+    if fresh {
+        let mut doc: toml_edit::DocumentMut = crate::sync::template(&root, template)?.parse()?;
+        if doc.get("project").and_then(|p| p.get("brief")).is_none() {
+            // Many projects keep their brief at the root; use it rather than a blank template.
+            let brief = if !root.join(BRIEF).exists() && root.join("PROJECT.md").is_file() {
+                "PROJECT.md"
+            } else {
+                BRIEF
+            };
+            doc["project"]["brief"] = toml_edit::value(brief);
+        }
+        if let Some(pick) = import {
+            let table: toml_edit::DocumentMut =
+                toml::to_string(&std::collections::BTreeMap::from([("global", pick)]))?.parse()?;
+            doc["global"] = table["global"].clone();
+        }
+        std::fs::write(&toml_path, doc.to_string())?;
     }
-    if let Some(pick) = import {
-        let table: toml_edit::DocumentMut =
-            toml::to_string(&std::collections::BTreeMap::from([("global", pick)]))?.parse()?;
-        doc["global"] = table["global"].clone();
+    // Checked before anything else is written, so a refusal leaves the folder as it was.
+    if let Err(e) = adopt_instructions(&root) {
+        if fresh {
+            let _ = std::fs::remove_file(&toml_path);
+        }
+        return Err(e);
     }
-    std::fs::write(root.join(config::FILE), doc.to_string())?;
+    let brief = read_brief(&root)?.0;
+    scaffold(&root, was_empty, &name, &brief)?;
     crate::sync::sync(&root, false)?;
     crate::dashboard::add_project(&root)
+}
+
+/// Instruction files a project already has; their content is kept when manny takes them over.
+const INSTRUCTION_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
+const ADOPTED_DIR: &str = "docs/agents";
+
+/// Moves the project's own AGENTS.md / CLAUDE.md / GEMINI.md into docs/agents/ and adds a rule
+/// that imports them (`@path` is Claude's import syntax; other agents read it as a pointer), so
+/// manny can generate those files without losing any instruction. Refuses, changing nothing,
+/// if other agent config files (e.g. .claude/settings.json) exist, since merging those is not
+/// automatic.
+fn adopt_instructions(root: &Path) -> Result<()> {
+    let (md, other): (Vec<String>, Vec<String>) = crate::sync::unmanaged(root)?
+        .into_iter()
+        .partition(|p| INSTRUCTION_FILES.contains(&p.as_str()));
+    if !other.is_empty() {
+        bail!(
+            "{} already exist and manny would replace them. Move them aside (keep what you need), then try again.",
+            other.join(", ")
+        );
+    }
+    let mut kept: Vec<String> = Vec::new();
+    let mut rules = Vec::new();
+    for f in &md {
+        let src = root.join(f);
+        let text = std::fs::read_to_string(&src).with_context(|| format!("cannot read {f}"))?;
+        let dest = format!("{ADOPTED_DIR}/{f}");
+        // Skip empty files, pure `@AGENTS.md` pointers and copies of one already kept.
+        let trivial = text.trim().is_empty() || text.trim() == "@AGENTS.md";
+        if !trivial && !kept.contains(&text) {
+            if root.join(&dest).exists() {
+                bail!("{dest} already exists; move it, then try again");
+            }
+            std::fs::create_dir_all(root.join(ADOPTED_DIR))?;
+            std::fs::write(root.join(&dest), &text)?;
+            rules.push(format!(
+                "Follow this project's earlier agent instructions: @{dest}"
+            ));
+            kept.push(text);
+        }
+        std::fs::remove_file(&src)?;
+    }
+    if !rules.is_empty() {
+        config::add_to_lists(root, &[("rules", "advisory", &rules)])?;
+    }
+    Ok(())
 }
 
 /// The project's brief: its path relative to the root (from [project] brief, else docs/PROJECT.md)

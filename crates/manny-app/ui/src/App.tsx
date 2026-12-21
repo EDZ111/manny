@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import mascot from "../../../../assets/mascot-128.png";
 import {
-  addProject,
   projects,
   removeProject,
   promote,
@@ -95,14 +94,6 @@ export function App() {
     }
   };
 
-  const onAdd = async () => {
-    try {
-      switchTo(await addProject());
-    } catch (e) {
-      setNotice({ ok: false, text: String(e) });
-    }
-  };
-
   const onCreated = (c: Created) => {
     switchTo(c.path);
     setTab("brief");
@@ -135,7 +126,6 @@ export function App() {
       <Explorer
         list={list}
         onSelect={onSelect}
-        onAdd={onAdd}
         view={view}
         onNew={() => openNew()}
         onView={setView}
@@ -188,13 +178,13 @@ export function App() {
               <p>Run `manny init` in the project, or open manny-app with a project path.</p>
             </div>
           ) : !snap ? null : tab === "brief" ? (
-            <BriefView root={snap.root} />
+            <BriefView key={snap.root} root={snap.root} />
           ) : tab === "brainstorm" ? (
-            <BrainstormView root={snap.root} onDiagrams={() => setTab("diagrams")} />
+            <BrainstormView key={snap.root} root={snap.root} onDiagrams={() => setTab("diagrams")} />
           ) : tab === "diagrams" ? (
-            <DiagramsView root={snap.root} />
+            <DiagramsView key={snap.root} root={snap.root} onBrainstorm={() => setTab("brainstorm")} />
           ) : tab === "ask" ? (
-            <AskView root={snap.root} onApplied={load} />
+            <AskView key={snap.root} root={snap.root} onApplied={load} />
           ) : tab === "health" ? (
             <HealthView snap={snap} />
           ) : tab === "map" ? (
@@ -212,14 +202,12 @@ export function App() {
 function Explorer({
   list,
   onSelect,
-  onAdd,
   view,
   onNew,
   onView,
 }: {
   list: ProjectEntry[];
   onSelect: (path: string) => void;
-  onAdd: () => void;
   view: View;
   onNew: () => void;
   onView: (v: View) => void;
@@ -254,10 +242,7 @@ function Explorer({
         ))}
       </ul>
       <button className={`add-project ${view === "new" ? "active" : ""}`} onClick={onNew}>
-        + New project
-      </button>
-      <button className="project open-project" onClick={onAdd}>
-        Open existing…
+        + Add project
       </button>
       {page("library", <><span aria-hidden="true">📚</span> Library</>, "settings-link")}
       {page("architectures", <><span aria-hidden="true">🏛</span> Architectures</>)}

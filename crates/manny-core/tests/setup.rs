@@ -124,6 +124,53 @@ fn scaffold_brief_and_global_picks() {
     let agents = fs::read_to_string(existing.join("AGENTS.md")).unwrap();
     assert!(agents.contains("terraform destroy"));
 
+    // Choosing it again opens it instead of failing.
+    assert_eq!(
+        library::create_project(Target::Existing(&existing), "default", None).unwrap(),
+        existing
+    );
+
+    // A project with its own AGENTS.md and an identical CLAUDE.md: the instructions move to
+    // docs/agents/ once, and the generated AGENTS.md imports them.
+    let laravel = dir("laravel");
+    let own = "# Laravel\n\nRun composer install first.\n";
+    fs::write(laravel.join("AGENTS.md"), own).unwrap();
+    fs::write(laravel.join("CLAUDE.md"), own).unwrap();
+    library::create_project(Target::Existing(&laravel), "default", None).unwrap();
+    assert_eq!(
+        fs::read_to_string(laravel.join("docs/agents/AGENTS.md")).unwrap(),
+        own
+    );
+    assert!(
+        !laravel.join("docs/agents/CLAUDE.md").exists(),
+        "duplicate kept once"
+    );
+    let agents = fs::read_to_string(laravel.join("AGENTS.md")).unwrap();
+    assert!(agents.contains("@docs/agents/AGENTS.md"), "{agents}");
+
+    // A brief at the root is used as is, not replaced by a template.
+    let rooted = dir("rooted");
+    fs::write(rooted.join("PROJECT.md"), "# Shelf\n\nA reading tracker.\n").unwrap();
+    library::create_project(Target::Existing(&rooted), "default", None).unwrap();
+    assert_eq!(
+        library::read_brief(&rooted).unwrap(),
+        (
+            "PROJECT.md".into(),
+            "# Shelf\n\nA reading tracker.\n".into()
+        )
+    );
+    assert!(!rooted.join("docs/PROJECT.md").exists());
+
+    // Other agent config it can't merge: refused, and the folder is left as it was.
+    let busy = dir("busy");
+    fs::create_dir_all(busy.join(".claude")).unwrap();
+    fs::write(busy.join(".claude/settings.json"), "{}").unwrap();
+    fs::write(busy.join("AGENTS.md"), own).unwrap();
+    let err = library::create_project(Target::Existing(&busy), "default", None).unwrap_err();
+    assert!(err.to_string().contains(".claude/settings.json"), "{err}");
+    assert!(!busy.join("manny.toml").exists() && !busy.join("docs").exists());
+    assert_eq!(fs::read_to_string(busy.join("AGENTS.md")).unwrap(), own);
+
     // A brief path in manny.toml can't escape the project.
     let toml = existing.join("manny.toml");
     let text = fs::read_to_string(&toml)

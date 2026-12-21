@@ -1,7 +1,50 @@
 // Sample data for `npm run dev` in a plain browser (no Tauri). Only loaded in dev builds; see api.ts.
 import type { Level, ProjectConfig, ProjectEntry, RuleSet, Settings, Snapshot } from "./api";
 
+let mockCurrent = "";
 let mockDb = "";
+let mockCurrentDb = "";
+// An architecture model in the shape manny writes, for the Diagrams editor. `worker` has no saved
+// position (as if an agent had just added it), so loading exercises auto-placement.
+const part = (id: string, label: string, kind: string, tech: string, group = "", boundary = "", code: string[] = []) =>
+  ({ id, label, kind, tech, group, boundary, description: "", code });
+let mockModel = {
+  nodes: [
+    part("customer", "Customer", "user", ""),
+    part("web", "Shop", "client", "React", "Apps", "AWS Cloud", ["apps/web"]),
+    part("admin", "Back office", "client", "React", "Apps", "AWS Cloud", ["apps/admin"]),
+    part("api", "API", "service", "Node 22", "Apps", "AWS Cloud", ["apps/api"]),
+    part("worker", "Order worker", "service", "Node 22", "Apps", "AWS Cloud"),
+    part("db", "Orders DB", "database", "PostgreSQL 16", "Data", "AWS Cloud"),
+    part("cache", "Cache", "database", "Redis", "Data", "AWS Cloud"),
+    part("queue", "Order queue", "queue", "SQS", "Data", "AWS Cloud"),
+    part("files", "Product images", "storage", "S3", "", "AWS Cloud"),
+    part("payments", "Payments", "external", "Stripe"),
+    part("mail", "Email", "external", "Postmark"),
+  ],
+  edges: [
+    { from: "customer", to: "web", label: "browses" },
+    { from: "web", to: "api", label: "REST" },
+    { from: "admin", to: "api", label: "REST" },
+    { from: "api", to: "db", label: "SQL" },
+    { from: "api", to: "cache", label: "" },
+    { from: "api", to: "queue", label: "publishes orders" },
+    { from: "queue", to: "worker", label: "" },
+    { from: "worker", to: "db", label: "" },
+    { from: "worker", to: "mail", label: "receipts" },
+    { from: "api", to: "payments", label: "charges" },
+    { from: "api", to: "files", label: "" },
+  ],
+};
+let mockLayout: Record<string, { x: number; y: number }> = {
+  customer: { x: 0, y: 150 }, web: { x: 300, y: 80 }, admin: { x: 300, y: 170 }, api: { x: 590, y: 120 },
+  db: { x: 900, y: 60 }, cache: { x: 900, y: 150 }, queue: { x: 900, y: 240 }, files: { x: 590, y: 400 },
+  payments: { x: 1240, y: 60 }, mail: { x: 1240, y: 240 },
+};
+const mockDrift = () => [
+  ...(mockModel.nodes.some((n) => n.id === "api") ? ["part `api`: code path `apps/api` does not exist"] : []),
+  "`apps/worker` is claimed by no part; add it to a part's code paths, or add a part for it",
+];
 let brief = "# Project brief\n\n## What are we building?\n\nAn online shop for a small bakery.\n\n## Who is it for?\n\n## Goals\n";
 
 let globalRules: RuleSet = {
@@ -111,7 +154,12 @@ function snapshotFor(path: string): Snapshot {
   };
 }
 
-export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unknown {
+// The LLM jobs take a moment here too, so the preview shows their progress notice.
+const SLOW = new Set(["brainstorm_chat", "brainstorm_options", "brainstorm_propose", "brainstorm_apply", "review_architecture", "save_architecture_review"]);
+export const mockInvoke = (cmd: string, args: Record<string, unknown> = {}): unknown =>
+  SLOW.has(cmd) ? new Promise((done) => setTimeout(() => done(respond(cmd, args)), 2500)) : respond(cmd, args);
+
+function respond(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
     case "snapshot":
       return snapshotFor(current);
@@ -122,8 +170,6 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
     case "select_project":
       current = String(args.path);
       return null;
-    case "add_project":
-      throw "Adding projects needs the desktop app (browser preview uses sample data).";
     case "remove_project":
       projectList.splice(projectList.findIndex((p) => p.path === args.path), 1);
       return null;
@@ -171,17 +217,94 @@ export function mockInvoke(cmd: string, args: Record<string, unknown> = {}): unk
         create_only: ["api/migrations/**"],
         blocked: ["dropdb"],
         verify: ["npm test"],
-        plan: { files: [] },
-        architecture: { nodes: [] },
+system: {
+          nodes: [
+            { id: "customer", label: "Customer", kind: "user", tech: "" },
+            { id: "web", label: "Shop", kind: "client", tech: "React" },
+            { id: "api", label: "API", kind: "service", tech: "Node" },
+            { id: "db", label: "Database", kind: "database", tech: "Postgres" },
+          ],
+          edges: [
+            { from: "customer", to: "web", label: "browses" },
+            { from: "web", to: "api", label: "REST/JSON" },
+            { from: "api", to: "db", label: "SQL" },
+          ],
+        },
         database: "erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ ORDER_LINE : contains\n  CAKE ||--o{ ORDER_LINE : \"sold in\"",
       };
+    case "current_architecture":
+      return { has_code: true, current: mockCurrent };
+    case "review_architecture":
+      return {
+        summary: "## Overview\n\nA Laravel monolith with Blade views over MySQL.\n\n## Unknowns\n\nHow it is deployed.",
+        issues: [
+          { severity: "high", title: "No rate limit on login", detail: "routes/web.php exposes /login without throttling; add throttle middleware.", files: ["routes/web.php"] },
+          { severity: "medium", title: "Queue runs on the sync driver", detail: "Mail is sent inside requests; use a database or Redis queue.", files: ["config/queue.php"] },
+        ],
+system: {
+          nodes: [
+            { id: "customer", label: "Customer", kind: "user", tech: "" },
+            { id: "web", label: "Shop", kind: "client", tech: "React" },
+            { id: "api", label: "API", kind: "service", tech: "Node" },
+            { id: "db", label: "Database", kind: "database", tech: "Postgres" },
+          ],
+          edges: [
+            { from: "customer", to: "web", label: "browses" },
+            { from: "web", to: "api", label: "REST/JSON" },
+            { from: "api", to: "db", label: "SQL" },
+          ],
+        },
+        database: "erDiagram\n  USER ||--o{ ORDER : places",
+      };
+    case "save_architecture_review":
+      mockCurrent = "# Current architecture\n\nA Laravel monolith.\n\n## Issues\n\n- **[high] No rate limit on login**";
+      mockCurrentDb = (args.review as { database: string }).database;
+      return ["docs/architecture/current.md", "docs/diagrams/current.excalidraw", "docs/architecture/current.json", "docs/diagrams/current-database.mmd"];
+    case "brainstorm_options":
+      return [
+        {
+          name: "Modular monolith",
+          summary: "Keep Laravel, split the code into shop, orders and accounts modules, and move mail to a Redis queue.",
+          components: ["Laravel 12 app", "MySQL", "Redis queue + Horizon"],
+          pros: ["Small change from today", "One deploy"],
+          cons: ["Scales as one unit"],
+          effort: "small: mostly moving code",
+          fixes: ["No rate limit on login", "Queue runs on the sync driver"],
+          diagram: "flowchart LR\n  Browser --> App[Laravel app]\n  App --> DB[(MySQL)]\n  App --> Q[Redis queue]",
+          references: ["https://github.com/donnemartin/system-design-primer"],
+        },
+        {
+          name: "API + SPA",
+          summary: "Laravel becomes a JSON API behind a React front end, with jobs on SQS.",
+          components: ["React SPA", "Laravel API", "MySQL", "SQS workers"],
+          pros: ["Front end and API scale apart"],
+          cons: ["Two deploys", "Rewrite of the views"],
+          effort: "large: the views are rewritten",
+          fixes: ["Queue runs on the sync driver"],
+          diagram: "flowchart LR\n  SPA --> API[Laravel API]\n  API --> DB[(MySQL)]\n  API --> SQS --> W[Workers]",
+          references: [],
+        },
+      ];
     case "brainstorm_apply":
       if ((args.plan as { database: string }).database) mockDb = (args.plan as { database: string }).database;
-      return { wrote: ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/database.mmd"], draw_error: null };
+      return ["manny.toml", "ARCHITECTURE.md", "docs/diagrams/system.excalidraw", "docs/diagrams/database.mmd"];
     case "diagrams":
-      return { blueprint: true, map: null, database: mockDb };
-    case "draw_diagrams":
-      return "Browser preview: the desktop app runs floorplan here.";
+      return { database: mockDb, current_database: mockCurrentDb };
+    case "architecture_model":
+      if (args.which === "system") return { model: mockModel, layout: mockLayout, drift: mockDrift() };
+      // The current system appears once it has been imported in Brainstorm.
+      return { model: mockCurrentDb ? { nodes: mockModel.nodes.slice(0, 6).map((n) => ({ ...n, group: "", boundary: "" })), edges: mockModel.edges.slice(0, 4) } : null, layout: {}, drift: [] };
+    case "save_architecture": {
+      const model = args.model as typeof mockModel;
+      // The backend's checks, in short: enough to see an error in the editor.
+      const empty = model.nodes.find((n) => !n.id.trim());
+      if (empty) throw "every part needs an id";
+      const escapes = model.nodes.flatMap((n) => n.code.map((p) => [n.id, p])).find(([, p]) => p.startsWith("/") || p.split("/").includes(".."));
+      if (escapes) throw `part \`${escapes[0]}\`: code path \`${escapes[1]}\` must be relative to the project root, without \`..\``;
+      mockModel = model;
+      mockLayout = args.layout as typeof mockLayout;
+      return mockDrift();
+    }
     case "kb_info":
     case "kb_update":
       return {

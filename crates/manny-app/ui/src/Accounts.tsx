@@ -69,6 +69,11 @@ export function AccountsCard() {
                 {a.signed_in ? "Switch account" : SIGN_IN[a.name]}
               </button>
             )}
+            {a.installed && a.name === "claude" && (
+              <button type="button" className="secondary" onClick={() => start("claude-sso")}>
+                Sign in with SSO
+              </button>
+            )}
           </li>
         ))}
       </ul>

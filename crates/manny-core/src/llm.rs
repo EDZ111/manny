@@ -8,8 +8,8 @@ use std::process::Command;
 use std::time::Duration;
 
 pub enum Llm {
-    /// `claude`, `codex` or `gemini`, run non-interactively.
-    Cli(&'static str),
+    /// `claude`, `codex` or `gemini`, run non-interactively, with the CLI's default model unless one is given.
+    Cli(&'static str, Option<String>),
     /// OpenAI-compatible `/chat/completions`. The key comes from the environment, never from a file.
     Http {
         url: String,
@@ -24,18 +24,22 @@ pub const DEFAULT_URL: &str = "http://localhost:11434/v1";
 impl Llm {
     /// `http` reads MANNY_LLM_URL (default: local Ollama), MANNY_LLM_MODEL and MANNY_LLM_API_KEY,
     /// falling back to llm_url and llm_model in the global settings.
-    pub fn from_name(name: &str) -> Result<Self> {
+    /// `name:model` picks a model, e.g. `claude:opus` or `gemini:gemini-2.5-pro`.
+    pub fn from_name(spec: &str) -> Result<Self> {
+        let (name, model) = split_model(spec)?;
         let s = crate::settings::load()?;
         Ok(match name {
-            "claude" => Llm::Cli("claude"),
-            "codex" => Llm::Cli("codex"),
-            "gemini" => Llm::Cli("gemini"),
+            "claude" => Llm::Cli("claude", model),
+            "codex" => Llm::Cli("codex", model),
+            "gemini" => Llm::Cli("gemini", model),
             "http" => Llm::Http {
                 url: settings::env_or("MANNY_LLM_URL", &s.llm_url)
                     .unwrap_or_else(|| DEFAULT_URL.into()),
-                model: settings::env_or("MANNY_LLM_MODEL", &s.llm_model).context(
-                    "set MANNY_LLM_MODEL or the model in manny's Settings to use --llm http",
-                )?,
+                model: model
+                    .or_else(|| settings::env_or("MANNY_LLM_MODEL", &s.llm_model))
+                    .context(
+                        "set MANNY_LLM_MODEL or the model in manny's Settings to use --llm http",
+                    )?,
                 key: std::env::var("MANNY_LLM_API_KEY").ok(),
             },
             other => bail!("unknown LLM `{other}`; use one of: {}", NAMES.join(", ")),
@@ -44,12 +48,19 @@ impl Llm {
 
     pub fn ask(&self, prompt: &str) -> Result<String> {
         match self {
-            Llm::Cli(bin) => {
-                let args: Vec<&str> = match *bin {
-                    "claude" => vec!["-p", prompt],
-                    "codex" => vec!["exec", "--skip-git-repo-check", prompt],
-                    _ => vec!["-p", prompt],
+            Llm::Cli(bin, model) => {
+                let mut args: Vec<&str> = match *bin {
+                    "codex" => vec!["exec", "--skip-git-repo-check"],
+                    _ => vec![],
                 };
+                if let Some(m) = model {
+                    args.extend([if *bin == "claude" { "--model" } else { "-m" }, m.as_str()]);
+                }
+                if *bin == "codex" {
+                    args.push(prompt);
+                } else {
+                    args.extend(["-p", prompt]);
+                }
                 // Run in an empty directory so the agent can't touch the project or load its files as context.
                 // One folder per call: the app runs several at once (brainstorm, health).
                 static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -95,6 +106,25 @@ impl Llm {
     }
 }
 
+/// Splits `name:model`. The model goes to the CLI as one argument, so it may not look like a flag.
+pub fn split_model(spec: &str) -> Result<(&str, Option<String>)> {
+    let Some((name, model)) = spec.split_once(':') else {
+        return Ok((spec, None));
+    };
+    let model = model.trim();
+    if model.is_empty() {
+        return Ok((name, None));
+    }
+    if model.starts_with('-')
+        || !model
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-/:@[]".contains(c))
+    {
+        bail!("`{model}` is not a model name");
+    }
+    Ok((name, Some(model.to_string())))
+}
+
 pub fn parse_json<T: DeserializeOwned>(reply: &str) -> Result<T> {
     let (Some(start), Some(end)) = (reply.find('{'), reply.rfind('}')) else {
         bail!("the LLM did not reply with JSON: {}", excerpt(reply));
@@ -112,5 +142,26 @@ fn excerpt(s: &str) -> String {
     match s.char_indices().nth(300) {
         Some((i, _)) => format!("{}...", &s[..i]),
         None => s.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::split_model;
+
+    #[test]
+    fn splits_and_checks_the_model() {
+        assert_eq!(split_model("claude").unwrap(), ("claude", None));
+        assert_eq!(split_model("claude:").unwrap(), ("claude", None));
+        assert_eq!(
+            split_model("claude:opus").unwrap(),
+            ("claude", Some("opus".into()))
+        );
+        assert_eq!(
+            split_model("http:llama3.1:8b").unwrap(),
+            ("http", Some("llama3.1:8b".into()))
+        );
+        assert!(split_model("claude:--dangerously-skip-permissions").is_err());
+        assert!(split_model("claude:a b").is_err());
     }
 }

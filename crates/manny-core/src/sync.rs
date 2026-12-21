@@ -1,4 +1,4 @@
-use crate::config::{self, Config};
+use crate::config::{self, Config, McpServer};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -37,9 +37,22 @@ pub fn read_lock(root: &Path) -> Result<Option<Lock>> {
     ))
 }
 
+/// The MCP servers every agent gets: the project's own plus `manny mcp`, which serves the
+/// architecture model. A server the user named `manny` in manny.toml wins.
+fn mcp_servers(cfg: &Config) -> BTreeMap<String, McpServer> {
+    let mut servers = cfg.mcp.clone();
+    servers.entry("manny".into()).or_insert_with(|| McpServer {
+        command: "manny".into(),
+        args: vec!["mcp".into()],
+        ..Default::default()
+    });
+    servers
+}
+
 /// Every file manny generates for this config, keyed by path relative to the project root.
 pub fn render(cfg: &Config) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
+    let mcp = mcp_servers(cfg);
     out.insert("AGENTS.md".into(), render_agents_md(cfg));
     if cfg.agents.claude {
         out.insert("CLAUDE.md".into(), format!("{HEADER}\n@AGENTS.md\n"));
@@ -71,9 +84,7 @@ pub fn render(cfg: &Config) -> BTreeMap<String, String> {
                 .collect();
         }
         out.insert(".claude/settings.json".into(), pretty(settings));
-        if !cfg.mcp.is_empty() {
-            let servers: serde_json::Map<_, _> = cfg
-                .mcp
+        let servers: serde_json::Map<_, _> = mcp
                 .iter()
                 .map(|(name, s)| {
                     let v = if s.url.is_empty() {
@@ -88,8 +99,7 @@ pub fn render(cfg: &Config) -> BTreeMap<String, String> {
                     (name.clone(), v)
                 })
                 .collect();
-            out.insert(".mcp.json".into(), pretty(json!({ "mcpServers": servers })));
-        }
+        out.insert(".mcp.json".into(), pretty(json!({ "mcpServers": servers })));
     }
     if cfg.agents.codex {
         // Codex reads AGENTS.md natively; this file only wires the hook. No matcher: Codex
@@ -101,32 +111,30 @@ pub fn render(cfg: &Config) -> BTreeMap<String, String> {
              type = \"command\"\n\
              command = \"{HOOK_CMD} codex\"\n"
         );
-        if !cfg.mcp.is_empty() {
-            let mut servers = toml::Table::new();
-            for (name, s) in &cfg.mcp {
-                let mut t = toml::Table::new();
-                if s.url.is_empty() {
-                    t.insert("command".into(), s.command.clone().into());
-                    t.insert("args".into(), s.args.clone().into());
-                    if !s.env.is_empty() {
-                        t.insert("env_vars".into(), s.env.clone().into());
-                    }
-                } else {
-                    t.insert("url".into(), s.url.clone().into());
-                    if !s.bearer_token_env.is_empty() {
-                        t.insert(
-                            "bearer_token_env_var".into(),
-                            s.bearer_token_env.clone().into(),
-                        );
-                    }
+        let mut servers = toml::Table::new();
+        for (name, s) in &mcp {
+            let mut t = toml::Table::new();
+            if s.url.is_empty() {
+                t.insert("command".into(), s.command.clone().into());
+                t.insert("args".into(), s.args.clone().into());
+                if !s.env.is_empty() {
+                    t.insert("env_vars".into(), s.env.clone().into());
                 }
-                servers.insert(name.clone(), t.into());
+            } else {
+                t.insert("url".into(), s.url.clone().into());
+                if !s.bearer_token_env.is_empty() {
+                    t.insert(
+                        "bearer_token_env_var".into(),
+                        s.bearer_token_env.clone().into(),
+                    );
+                }
             }
-            let mut doc = toml::Table::new();
-            doc.insert("mcp_servers".into(), servers.into());
-            config.push('\n');
-            config.push_str(&toml::to_string(&doc).expect("toml tables always serialize"));
+            servers.insert(name.clone(), t.into());
         }
+        let mut doc = toml::Table::new();
+        doc.insert("mcp_servers".into(), servers.into());
+        config.push('\n');
+        config.push_str(&toml::to_string(&doc).expect("toml tables always serialize"));
         out.insert(".codex/config.toml".into(), config);
     }
     if cfg.agents.gemini {
@@ -135,9 +143,7 @@ pub fn render(cfg: &Config) -> BTreeMap<String, String> {
             "context": { "fileName": ["AGENTS.md", "GEMINI.md"] },
             "hooks": { "BeforeTool": [hook("write_file|replace|run_shell_command", "gemini")] },
         });
-        if !cfg.mcp.is_empty() {
-            settings["mcpServers"] = cfg
-                .mcp
+        settings["mcpServers"] = mcp
                 .iter()
                 .map(|(name, s)| {
                     let v = if s.url.is_empty() {
@@ -153,7 +159,6 @@ pub fn render(cfg: &Config) -> BTreeMap<String, String> {
                     (name.clone(), v)
                 })
                 .collect();
-        }
         out.insert(".gemini/settings.json".into(), pretty(settings));
     }
     out
@@ -226,6 +231,15 @@ fn render_agents_md(cfg: &Config) -> String {
             };
         }
     };
+    let _ = write!(
+        s,
+        "\n## Architecture model\n\n\
+         The parts of this system, the code that implements each and how they connect are kept in `{}`. \
+         Read it with the manny MCP tool `architecture_get` before changing structure. When you add, remove \
+         or move a part, record it with `architecture_update`, so the model matches the code; \
+         `architecture_check` lists where they differ.\n",
+        crate::architecture::MODEL_FILE
+    );
     section(&mut s, "Rules", "", &cfg.rules.advisory, false);
     section(
         &mut s,
@@ -256,6 +270,16 @@ fn render_agents_md(cfg: &Config) -> String {
         true,
     );
     s
+}
+
+/// Files manny would generate that already exist but aren't in manny.lock (written by someone else).
+pub fn unmanaged(root: &Path) -> Result<Vec<String>> {
+    let (cfg, _) = config::load(root)?;
+    let lock = read_lock(root)?.unwrap_or_default();
+    Ok(render(&cfg)
+        .into_keys()
+        .filter(|p| root.join(p).exists() && !lock.files.contains_key(p))
+        .collect())
 }
 
 /// Writes all generated files and manny.lock. Refuses to overwrite a file manny does not

@@ -75,6 +75,9 @@ pub enum Kind {
     Unknown,
 }
 
+/// The name the architecture model's drift findings are listed under in [`health`].
+pub const ARCHITECTURE: &str = "architecture";
+
 pub const PACK_NAMES: &[&str] = &["anthropic", "codex", "gemini", "security"];
 
 const BUILTIN: &[&str] = &[
@@ -301,6 +304,27 @@ pub fn health(root: &Path) -> Result<Vec<PackResult>> {
             pack: pack.name,
             version: pack.version,
             results,
+        });
+    }
+    // Not a pack: the project's own architecture model against its code.
+    if let Some(drift) = crate::architecture::check(root) {
+        let result = |level, message: String| CheckResult {
+            id: "drift".into(),
+            level,
+            message,
+            source: crate::architecture::MODEL_FILE.into(),
+        };
+        out.push(PackResult {
+            pack: ARCHITECTURE.into(),
+            version: "model.json".into(),
+            results: if drift.is_empty() {
+                vec![result(
+                    Level::Ok,
+                    "the architecture model matches the code".into(),
+                )]
+            } else {
+                drift.into_iter().map(|d| result(Level::Error, d)).collect()
+            },
         });
     }
     Ok(out)

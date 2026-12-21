@@ -16,16 +16,44 @@ export function useLlm(): [string[], string, (n: string) => void] {
   return [llms, llm, setLlm];
 }
 
+// Suggestions only: any model name the CLI accepts can be typed.
+const MODELS: Record<string, string[]> = {
+  claude: ["opus", "sonnet", "haiku"],
+  gemini: ["gemini-2.5-pro", "gemini-2.5-flash"],
+  codex: ["gpt-5", "gpt-5-codex"],
+};
+
+/** Picks the LLM and, optionally, its model; the value is `name` or `name:model`. */
 export function LlmPicker({ llms, llm, onChange, disabled }: { llms: string[]; llm: string; onChange: (n: string) => void; disabled: boolean }) {
+  const i = llm.indexOf(":");
+  const name = i < 0 ? llm : llm.slice(0, i);
+  const model = i < 0 ? "" : llm.slice(i + 1);
+  const set = (n: string, m: string) => onChange(m.trim() ? `${n}:${m.trim()}` : n);
   return (
-    <label className="inline">
-      with{" "}
-      <select value={llm} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-        {llms.map((n) => (
-          <option key={n}>{n}</option>
+    <span className="inline llm-picker">
+      <label>
+        with{" "}
+        <select value={name} onChange={(e) => set(e.target.value, "")} disabled={disabled}>
+          {llms.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <input
+        aria-label="Model"
+        placeholder="default model"
+        list={`models-${name}`}
+        value={model}
+        onChange={(e) => set(name, e.target.value)}
+        disabled={disabled}
+        size={14}
+      />
+      <datalist id={`models-${name}`}>
+        {(MODELS[name] ?? []).map((m) => (
+          <option key={m} value={m} />
         ))}
-      </select>
-    </label>
+      </datalist>
+    </span>
   );
 }
 

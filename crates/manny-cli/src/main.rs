@@ -5,7 +5,7 @@ use manny_core::llm::Llm;
 use manny_core::sync::{init, sync, template_names};
 use manny_core::{brainstorm, events, health, policy, verify};
 use serde_json::json;
-use std::io::Read;
+use std::io::{BufRead, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -69,6 +69,8 @@ enum Cmd {
         #[command(flatten)]
         llm: LlmArg,
     },
+    /// MCP server on stdio: agents read, change and check the architecture model (docs/architecture/model.json).
+    Mcp,
     /// The architecture knowledge base that brainstorm proposals draw on.
     Kb {
         #[command(subcommand)]
@@ -201,6 +203,17 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         "  {:<5} {}: {}\n        rule: {}",
                         f.severity, f.kind, f.message, f.rule
                     );
+                }
+            }
+        }
+        Cmd::Mcp => {
+            let cwd = std::env::current_dir()?;
+            let root = manny_core::config::find_root(&cwd).unwrap_or(cwd);
+            let mut out = std::io::stdout().lock();
+            for line in std::io::stdin().lock().lines() {
+                if let Some(reply) = manny_core::mcp::handle(&root, &line?) {
+                    writeln!(out, "{reply}")?;
+                    out.flush()?;
                 }
             }
         }

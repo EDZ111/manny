@@ -22,6 +22,8 @@ pub struct Account {
 pub fn login_command(name: &str) -> Option<&'static str> {
     match name {
         "claude" => Some("claude auth login"),
+        // Organizations that sign in through their identity provider (Okta, Entra ID, Google Workspace).
+        "claude-sso" => Some("claude auth login --sso"),
         // Gemini has no login subcommand: its first interactive run offers "Sign in with Google".
         "gemini" => Some("gemini"),
         _ => None,

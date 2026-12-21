@@ -1,10 +1,12 @@
 //! manny-app: Tauri v2 shell around the React dashboard in ui/. Launch with `manny ui` or `manny-app [project dir]`.
 
+use manny_core::architecture;
 use manny_core::assistant::{self, Changes};
-use manny_core::brainstorm::{self, Msg, Plan};
+use manny_core::brainstorm::{self, Choice, Msg, Plan, Review};
 use manny_core::check::Level;
 use manny_core::config::{self, Config, Global, GlobalImport};
 use manny_core::dashboard::{self, Promote};
+use manny_core::excalidraw::Graph;
 use manny_core::library::Target;
 use manny_core::settings::{self, Settings};
 use serde_json::Value;
@@ -316,11 +318,15 @@ async fn save_brief(text: String, project: State<'_, Project>) -> Result<String,
 
 /// Picks a Markdown or text file and returns its text for the brief editor (not saved yet).
 #[tauri::command]
-async fn import_brief(app: AppHandle) -> Result<Option<String>, String> {
+async fn import_brief(
+    app: AppHandle,
+    project: State<'_, Project>,
+) -> Result<Option<String>, String> {
     let Some(picked) = app
         .dialog()
         .file()
         .set_title("Import a project brief")
+        .set_directory(project.root())
         .add_filter("Markdown or text", &["md", "markdown", "txt"])
         .blocking_pick_file()
     else {
@@ -337,27 +343,7 @@ async fn import_brief(app: AppHandle) -> Result<Option<String>, String> {
         .map_err(|_| "that file is not UTF-8 text".into())
 }
 
-/// Opens a folder picker, adds the chosen project to the explorer and switches to it.
-#[tauri::command]
-async fn add_project(
-    app: AppHandle,
-    project: State<'_, Project>,
-) -> Result<Option<String>, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("Add a manny project")
-        .blocking_pick_folder()
-    else {
-        return Ok(None);
-    };
-    let dir = picked.into_path().map_err(|e| e.to_string())?;
-    let root = dashboard::add_project(&dir).map_err(|e| format!("{e:#}"))?;
-    project.set_root(root.clone());
-    Ok(Some(root.display().to_string()))
-}
-
-/// Runs blocking work (LLM calls, floorplan) off the async runtime.
+/// Runs blocking work (LLM calls, file IO) off the async runtime.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
 ) -> Result<T, String> {
@@ -369,18 +355,6 @@ async fn blocking<T: Send + 'static>(
 
 fn llm(name: &str) -> anyhow::Result<manny_core::llm::Llm> {
     manny_core::llm::Llm::from_name(name)
-}
-
-/// The vendored floorplan engine: bundled as a resource; the source tree in debug builds.
-fn engine(app: &AppHandle) -> PathBuf {
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/floorplan");
-    if cfg!(debug_assertions) && dev.is_dir() {
-        return dev;
-    }
-    app.path()
-        .resource_dir()
-        .map(|d| d.join("floorplan"))
-        .unwrap_or(dev)
 }
 
 /// One brainstorm turn: the LLM's reply to the last user message.
@@ -398,50 +372,65 @@ async fn brainstorm_chat(
 async fn brainstorm_propose(
     llm_name: String,
     history: Vec<Msg>,
+    choice: Option<Choice>,
     project: State<'_, Project>,
 ) -> Result<Plan, String> {
     let root = project.root();
-    blocking(move || brainstorm::propose(&root, &llm(&llm_name)?, &history)).await
+    blocking(move || brainstorm::propose(&root, &llm(&llm_name)?, &history, choice.as_ref())).await
 }
 
-/// Draws the blueprint. If floorplan rejects it and `llm_name` is given, the LLM gets one try to
-/// fix it. Returns floorplan's report when the map could not be drawn.
-fn draw_or_repair(
-    root: &std::path::Path,
-    engine: &std::path::Path,
-    llm_name: Option<&str>,
-) -> anyhow::Result<Option<String>> {
-    let Err(e) = brainstorm::draw(root, engine) else {
-        return Ok(None);
-    };
-    let report = format!("{e:#}");
-    let Some(name) = llm_name else {
-        return Ok(Some(report));
-    };
-    Ok(brainstorm::repair(root, engine, &llm(name)?, &report)
-        .err()
-        .map(|e| format!("{e:#}")))
-}
-
-/// Writes the parts of the proposal the user accepted, syncs, and draws the diagrams.
+/// Two architecture options to choose from.
 #[tauri::command]
-async fn brainstorm_apply(
-    plan: Plan,
+async fn brainstorm_options(
     llm_name: String,
-    app: AppHandle,
+    history: Vec<Msg>,
     project: State<'_, Project>,
-) -> Result<Value, String> {
+) -> Result<Vec<Choice>, String> {
     let root = project.root();
-    let engine = engine(&app);
+    blocking(move || brainstorm::options(&root, &llm(&llm_name)?, &history)).await
+}
+
+/// Whether the project has code, and its imported architecture (empty if none).
+#[tauri::command]
+async fn current_architecture(project: State<'_, Project>) -> Result<Value, String> {
+    let root = project.root();
+    blocking(move || {
+        Ok(serde_json::json!({
+            "has_code": brainstorm::has_code(&root),
+            "current": std::fs::read_to_string(root.join(brainstorm::CURRENT_FILE)).unwrap_or_default(),
+        }))
+    })
+    .await
+}
+
+/// Reads the existing code with the user's LLM and maps it as it is, with its issues.
+#[tauri::command]
+async fn review_architecture(
+    llm_name: String,
+    project: State<'_, Project>,
+) -> Result<Review, String> {
+    let root = project.root();
+    blocking(move || brainstorm::review(&root, &llm(&llm_name)?)).await
+}
+
+/// Saves the review the user accepted, with the current system's diagrams.
+#[tauri::command]
+async fn save_architecture_review(
+    review: Review,
+    project: State<'_, Project>,
+) -> Result<Vec<String>, String> {
+    let root = project.root();
+    blocking(move || brainstorm::save_review(&root, &review)).await
+}
+
+/// Writes the parts of the proposal the user accepted, diagrams included, and syncs.
+#[tauri::command]
+async fn brainstorm_apply(plan: Plan, project: State<'_, Project>) -> Result<Vec<String>, String> {
+    let root = project.root();
     blocking(move || {
         let wrote = brainstorm::apply(&root, &plan)?;
         manny_core::sync::sync(&root, false)?;
-        let draw_error = if plan.plan.is_object() && plan.architecture.is_object() {
-            draw_or_repair(&root, &engine, Some(&llm_name))?
-        } else {
-            None
-        };
-        Ok(serde_json::json!({ "wrote": wrote, "draw_error": draw_error }))
+        Ok(wrote)
     })
     .await
 }
@@ -574,53 +563,60 @@ fn open_terminal(name: &str, cmd: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What the Diagrams tab shows.
+/// The data models the Diagrams tab shows (Mermaid text; empty if missing).
 #[tauri::command]
 async fn diagrams(project: State<'_, Project>) -> Result<Value, String> {
     let root = project.root();
-    let modified = |rel: &str| {
-        std::fs::metadata(root.join(rel))
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as u64)
-    };
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap_or_default();
     Ok(serde_json::json!({
-        "blueprint": root.join(brainstorm::PLAN_FILE).is_file(),
-        "map": modified(brainstorm::MAP_FILE),
-        "database": std::fs::read_to_string(root.join(brainstorm::DATABASE_FILE)).unwrap_or_default(),
+        "database": read(brainstorm::DATABASE_FILE),
+        "current_database": read(brainstorm::CURRENT_DATABASE_FILE),
     }))
 }
 
-/// Redraws the map after hand edits to docs/diagrams; with `llm_name`, the LLM may fix rejects.
+/// What the Diagrams editor shows: the planned model ("system") with its saved positions and
+/// drift, or the imported one ("current"), which is read-only and has neither.
 #[tauri::command]
-async fn draw_diagrams(
-    llm_name: Option<String>,
-    app: AppHandle,
-    project: State<'_, Project>,
-) -> Result<Option<String>, String> {
+async fn architecture_model(which: String, project: State<'_, Project>) -> Result<Value, String> {
     let root = project.root();
-    let engine = engine(&app);
-    blocking(move || draw_or_repair(&root, &engine, llm_name.as_deref())).await
+    blocking(move || {
+        let planned = match which.as_str() {
+            "system" => true,
+            "current" => false,
+            _ => anyhow::bail!("unknown model"),
+        };
+        let model = if planned {
+            architecture::load(&root)?
+        } else {
+            architecture::load_current(&root)?
+        };
+        let (layout, drift) = match &model {
+            Some(g) if planned => (
+                architecture::load_layout(&root, g),
+                architecture::drift(&root, g),
+            ),
+            _ => Default::default(),
+        };
+        Ok(serde_json::json!({ "model": model, "layout": layout, "drift": drift }))
+    })
+    .await
 }
 
-/// Serves the current project's floorplan map to the Diagrams tab's iframe, on its own origin and
-/// with a CSP that lets its inline scripts run but blocks every network request.
-fn serve_map(app: &AppHandle) -> tauri::http::Response<Vec<u8>> {
-    let root = app.state::<Project>().root();
-    let builder = tauri::http::Response::builder();
-    match std::fs::read(root.join(brainstorm::MAP_FILE)) {
-        Ok(html) => builder
-            .header("Content-Type", "text/html; charset=utf-8")
-            .header(
-                "Content-Security-Policy",
-                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
-                 img-src data: blob:; font-src data:",
-            )
-            .body(html),
-        Err(_) => builder.status(404).body(b"No map drawn yet.".to_vec()),
-    }
-    .expect("a valid response")
+/// Saves the editor's model and positions, and answers with the drift of what was saved. The
+/// model's size and text are bounded by `architecture::validate`; the layout is cut down to the
+/// model's parts. Nothing is written unless the model is valid.
+#[tauri::command]
+async fn save_architecture(
+    model: Graph,
+    layout: Value,
+    project: State<'_, Project>,
+) -> Result<Vec<String>, String> {
+    let root = project.root();
+    blocking(move || {
+        architecture::save_edited(&root, &model, &layout)?;
+        Ok(architecture::drift(&root, &model))
+    })
+    .await
 }
 
 /// Apps started from Finder or a desktop launcher get a bare PATH, without Homebrew, nvm or
@@ -656,12 +652,19 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
     let start = start.canonicalize().unwrap_or(start);
-    let root = manny_core::config::find_root(&start).unwrap_or(start);
+    // Started outside a project (e.g. from Finder): show the first project in the explorer
+    // instead of a folder that isn't one.
+    let root = manny_core::config::find_root(&start)
+        .or_else(|| {
+            dashboard::projects(&start)
+                .into_iter()
+                .find(|p| manny_core::config::find_root(p).as_ref() == Some(p))
+        })
+        .unwrap_or(start);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .register_uri_scheme_protocol("floorplan", |ctx, _req| serve_map(ctx.app_handle()))
         .manage(Project {
             root: Mutex::new(root),
             shown: Mutex::new(None),
@@ -671,7 +674,6 @@ fn main() {
             promote,
             projects,
             select_project,
-            add_project,
             remove_project,
             get_settings,
             save_settings,
@@ -686,9 +688,14 @@ fn main() {
             import_brief,
             brainstorm_chat,
             brainstorm_propose,
+            brainstorm_options,
+            current_architecture,
+            review_architecture,
+            save_architecture_review,
             brainstorm_apply,
             diagrams,
-            draw_diagrams,
+            architecture_model,
+            save_architecture,
             ask_manny,
             accounts,
             kb_info,

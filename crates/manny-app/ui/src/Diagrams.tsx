@@ -1,81 +1,63 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useId, useState } from "react";
-import { diagrams, drawDiagrams, getSettings, type Diagrams } from "./api";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { diagrams, type Diagrams } from "./api";
 
-/** The floorplan system map and the Mermaid database diagram from docs/diagrams/. */
-export function DiagramsView({ root }: { root: string }) {
+// The editor brings React Flow and ELK: load it only on this tab.
+const Studio = lazy(() => import("./Studio"));
+
+const SIDES = [
+  { which: "system", title: "Planned system", from: "docs/architecture/model.json, which Brainstorm writes and agents keep through the manny MCP tools", db: "docs/diagrams/database.mmd" },
+  { which: "current", title: "Current system", from: "your code, when you imported it in Brainstorm", db: "docs/diagrams/current-database.mmd" },
+] as const;
+
+/** The planned and the current system: each an architecture model plus a Mermaid data model. */
+export function DiagramsView({ root, onBrainstorm }: { root: string; onBrainstorm: () => void }) {
   const [d, setD] = useState<Diagrams | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  const load = () =>
-    diagrams()
-      .then(setD)
-      .catch((e) => setError(String(e)));
   useEffect(() => {
+    let live = true;
     setD(null);
     setError(null);
-    load();
+    diagrams()
+      .then((x) => live && setD(x))
+      .catch((e) => live && setError(String(e)));
+    return () => {
+      live = false;
+    };
   }, [root]);
 
-  const redraw = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const llm = (await getSettings()).settings.llm || "claude";
-      const report = await drawDiagrams(llm);
-      if (report) setError(`floorplan could not draw the map, and ${llm} could not fix it:\n${report}`);
-      await load();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (!d) return error ? <div className="notice error" role="alert">{error}</div> : null;
-  if (!d.blueprint && !d.database)
-    return (
-      <section className="card">
-        <h2>Diagrams</h2>
-        <p className="muted">No diagrams yet. Brainstorm, then Propose architecture: the system map and database diagram land in docs/diagrams/.</p>
-      </section>
-    );
   return (
     <>
-      {error && <div className="notice error" role="alert">{error}</div>}
-      {d.blueprint && (
-        <section className="card diagram">
-          <div className="row">
-            <h2 className="grow">System map</h2>
-            <button type="button" onClick={redraw} disabled={busy}>
-              {busy ? "Drawing…" : "Redraw"}
-            </button>
-          </div>
-          <p className="muted">
-            Drawn by floorplan (github.com/haydenschmitty/floorplan, MIT) from docs/diagrams/plan.json and
-            architecture.json. Edit those, then Redraw.
-          </p>
-          {d.map ? (
-            // Own origin, no network, no access to manny: the map's scripts only draw.
-            <iframe title="System map" sandbox="allow-scripts" src={`${convertFileSrc("index.html", "floorplan")}?v=${d.map}`} />
-          ) : (
-            <p className="muted">Not drawn yet: Redraw (needs Node.js 18 or newer).</p>
-          )}
-        </section>
-      )}
-      {d.database && (
-        <section className="card diagram">
-          <h2>Database</h2>
-          <p className="muted">docs/diagrams/database.mmd (Mermaid)</p>
-          <Mermaid text={d.database} />
-        </section>
-      )}
+      <p className="hint">
+        The system map is the architecture model itself: add parts, connect them and Save. Data models are Mermaid text
+        files you can edit in any editor.
+      </p>
+      {SIDES.map((side) => {
+        const db = side.which === "system" ? d.database : d.current_database;
+        return (
+          <section className="card diagram" key={side.which}>
+            <h2>{side.title}</h2>
+            <p className="muted">From {side.from}.</p>
+            <h3>System map</h3>
+            <Suspense fallback={<p className="muted">Loading the editor…</p>}>
+              <Studio which={side.which} onBrainstorm={onBrainstorm} />
+            </Suspense>
+            {db && (
+              <>
+                <h3>Data model</h3>
+                <p className="muted">The tables and how they relate. {side.db}</p>
+                <Mermaid text={db} />
+              </>
+            )}
+          </section>
+        );
+      })}
     </>
   );
 }
 
-function Mermaid({ text }: { text: string }) {
+export function Mermaid({ text }: { text: string }) {
   const id = "mmd" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const [svg, setSvg] = useState("");
   const [error, setError] = useState<string | null>(null);

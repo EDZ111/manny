@@ -46,7 +46,6 @@ export const promote = (kind: PromoteKind, value: string) => invoke<string>("pro
 export const projects = () => invoke<ProjectEntry[]>("projects");
 export const selectProject = (path: string) => invoke<void>("select_project", { path });
 /** Opens a folder picker; resolves to the added project's path, or null if cancelled. */
-export const addProject = () => invoke<string | null>("add_project");
 export const removeProject = (path: string) => invoke<void>("remove_project", { path });
 export const getSettings = () => invoke<SettingsInfo>("get_settings");
 /** Resolves to the settings as saved (trimmed); rejects with a validation message. */
@@ -99,20 +98,50 @@ export interface Proposal {
   create_only: string[];
   blocked: string[];
   verify: string[];
-  plan: unknown;
-  architecture: unknown;
+  system: SystemGraph;
   database: string;
 }
-export interface Applied { wrote: string[]; draw_error: string | null }
-/** `map` is the drawn map's modification time (ms), or null if none is drawn. */
-export interface Diagrams { blueprint: boolean; map: number | null; database: string }
+/** The system as the LLM describes it; it becomes the architecture model. */
+export interface SystemGraph {
+  nodes: { id: string; label: string; kind: string; tech: string; description?: string; code?: string[] }[];
+  edges: { from: string; to: string; label: string }[];
+}
+/** The data models, as Mermaid text; empty if missing. */
+export interface Diagrams { database: string; current_database: string }
 export const brainstormChat = (llmName: string, history: Msg[]) => invoke<string>("brainstorm_chat", { llmName, history });
-export const brainstormPropose = (llmName: string, history: Msg[]) =>
-  invoke<Proposal>("brainstorm_propose", { llmName, history });
-export const brainstormApply = (plan: Proposal, llmName: string) => invoke<Applied>("brainstorm_apply", { plan, llmName });
+export const brainstormPropose = (llmName: string, history: Msg[], choice: Choice | null) =>
+  invoke<Proposal>("brainstorm_propose", { llmName, history, choice });
+export interface Choice {
+  name: string;
+  summary: string;
+  components: string[];
+  pros: string[];
+  cons: string[];
+  effort: string;
+  fixes: string[];
+  diagram: string;
+  references: string[];
+}
+export const brainstormOptions = (llmName: string, history: Msg[]) => invoke<Choice[]>("brainstorm_options", { llmName, history });
+export interface Issue { severity: string; title: string; detail: string; files: string[] }
+export interface Review { summary: string; issues: Issue[]; system: SystemGraph; database: string }
+export const currentArchitecture = () => invoke<{ has_code: boolean; current: string }>("current_architecture");
+export const reviewArchitecture = (llmName: string) => invoke<Review>("review_architecture", { llmName });
+/** Both resolve to the files written. */
+export const saveArchitectureReview = (review: Review) => invoke<string[]>("save_architecture_review", { review });
+export const brainstormApply = (plan: Proposal) => invoke<string[]>("brainstorm_apply", { plan });
 export const diagrams = () => invoke<Diagrams>("diagrams");
-/** Resolves to floorplan's report if it rejected the blueprint, else null. */
-export const drawDiagrams = (llmName: string | null) => invoke<string | null>("draw_diagrams", { llmName });
+/** The architecture model: docs/architecture/model.json, or the imported current system. */
+export interface ModelNode { id: string; label: string; kind: string; tech: string; group: string; boundary: string; description: string; code: string[] }
+export interface ModelEdge { from: string; to: string; label: string }
+export interface Model { nodes: ModelNode[]; edges: ModelEdge[] }
+/** Canvas positions by part id (docs/architecture/layout.json). */
+export type Layout = Record<string, { x: number; y: number }>;
+/** `model` is null when there is none. The current system has no saved layout and no drift. */
+export interface ArchitectureView { model: Model | null; layout: Layout; drift: string[] }
+export const architectureModel = (which: "system" | "current") => invoke<ArchitectureView>("architecture_model", { which });
+/** Resolves to the drift of the saved model; rejects with what makes the model invalid, and then nothing was saved. */
+export const saveArchitecture = (model: Model, layout: Layout) => invoke<string[]>("save_architecture", { model, layout });
 
 // Ask manny.
 export interface RuleLists { advisory: string[]; protected: string[]; create_only: string[]; blocked: string[]; verify: string[] }

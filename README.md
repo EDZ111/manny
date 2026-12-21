@@ -96,6 +96,11 @@ A structured, BYO-LLM interview for new projects that compiles architectural dec
 * **Tier 1 (Deterministic, Instant):** Checks context bloat, missing verification commands, advisory-only `"NEVER/MUST"` rules lacking hooks, deprecated prompt boilerplate, security hygiene, and config parity.
 * **Tier 2 (Semantic, Optional `--deep`):** Sends `AGENTS.md` + current rule pack excerpts to the user's LLM with a strict JSON schema to flag contradictions, vague/over-brittle rules ("right altitude"), and missing concrete examples.
 
+### Architecture model (`mcp` / `health`)
+* **One model, in the repo:** `docs/architecture/model.json` lists the system's parts, the code paths that implement each, and how they connect. Brainstorm writes it (an applied proposal replaces it; an import starts it when there is none), and the dashboard's **Diagrams** tab edits it: add parts, connect them, group them, Save. Where you put the parts on the canvas is kept next to it in `docs/architecture/layout.json`, which agents never touch. `docs/diagrams/system.excalidraw` is an export redrawn from the model on every change, for excalidraw.com; hand edits to that file are replaced.
+* **Agents work on the same model:** `manny mcp` is a small MCP server (stdio) with three tools: `architecture_get`, `architecture_update` (add, change or remove parts and connections; nothing is written unless the result is valid) and `architecture_check`. `manny sync` adds it to `.mcp.json`, `.codex/config.toml` and `.gemini/settings.json` as the server `manny` (define `[mcp.manny]` in `manny.toml` to replace it), and `AGENTS.md` tells agents to keep the model current.
+* **Drift check:** `manny health`, the dashboard's Diagrams tab and `architecture_check` list where model and code part ways: code paths that don't exist, folders under `crates/`, `apps/`, `packages/`, `services/` or `src/` that no part claims, and connections to unknown parts. It compares paths only; it does not read the code.
+
 ### E. Project Templating (`init`)
 * Define reusable stack templates (e.g., `rust-cli`, `nextjs-pnpm`, `python-api`) containing canonical `manny.toml` rules, `AGENTS.md` sections, and shared Agent Skills.
 * Scaffold a fully aligned, hook-wired repo in one command.
@@ -168,6 +173,7 @@ manny/
 | `manny hook --agent <name>` | Deterministic hook evaluator reading tool payloads from `stdin`. |
 | `manny verify` | Run post-turn deterministic verification (git diff boundaries, secrets, tests). |
 | `manny watch` | Watch active repositories for protected-path changes and log violations. |
+| `manny mcp` | MCP server on stdio: agents read, change and check the architecture model. `manny sync` registers it with every agent. |
 | `manny ui` | Launch the `manny-app` desktop dashboard. |
 | `manny update` | Fetch the latest provider and security rule packs. |
 
@@ -185,6 +191,11 @@ manny/
 ## License
 
 [MIT](LICENSE)
+
+The desktop app bundles these, unmodified, from npm: [React Flow](https://reactflow.dev)
+(`@xyflow/react`, MIT) for the Diagrams canvas, [elkjs](https://github.com/kieler/elkjs)
+(EPL-2.0) for its Smart Layout, and [Mermaid](https://mermaid.js.org) (MIT) for data models.
+elkjs's source is at the link above.
 
 ### Project setup
 
@@ -216,18 +227,23 @@ endpoint, as in Settings), seeded with docs/PROJECT.md. CLIs run in an empty fol
 sees only the brief and the chat, and changes nothing. **Propose architecture** drafts:
 
 - ARCHITECTURE.md and rules, paths and commands for manny.toml;
-- a system map: a [floorplan](https://github.com/haydenschmitty/floorplan) blueprint in
-  `docs/diagrams/plan.json` and `architecture.json`;
+- a system map: the architecture model, `docs/architecture/model.json`;
 - a database diagram: Mermaid in `docs/diagrams/database.mmd`.
 
-You edit or untick anything, then Apply. manny writes only what you kept and draws the map
-(Node.js 18+ needed). If floorplan rejects the blueprint, the LLM gets one try to fix it. The
-**Diagrams** tab shows the map in an isolated frame with no network access, and the database
-diagram. Edit the files in docs/diagrams and press Redraw. floorplan's output, `floorplan/`, keeps
-itself out of git.
+You edit or untick anything, then Apply. manny writes only what you kept: the LLM describes the
+parts and their connections, and manny lays them out left to right. Importing an existing
+project's code writes the current system to `docs/architecture/current.json` and
+`current-database.mmd` instead, so a proposal never overwrites it.
 
-floorplan is vendored in `vendor/floorplan` (MIT, with elkjs under EPL-2.0 and the fonts under the
-SIL OFL); see `vendor/floorplan/VENDORED.md`.
+The **Diagrams** tab shows both. The planned system opens in an editor: pick a kind of part on
+the left (person, app, service, database, queue, storage, external system) or drag it onto the
+canvas, drag from one part's handle to another to connect them, and select a part or connection
+to edit it on the right (label, technology, group, boundary, description, code paths). **Smart
+Layout** arranges everything left to right, **Focus** dims what the selection isn't connected to,
+and Delete removes the selection. **Save** checks the model and writes it with your layout;
+nothing is written if the model is invalid. The current system is shown read-only. It works
+offline. Each save also redraws `docs/diagrams/system.excalidraw`, which opens at
+[excalidraw.com](https://excalidraw.com) and in its VS Code extension.
 
 ## Monitoring and Ask manny
 
@@ -249,6 +265,19 @@ manny's LLM features run the `claude` and `gemini` CLIs with your own subscripti
 - **Gemini** starts `gemini`: choose "Sign in with Google", finish in the browser, then type `/quit`. manny only checks that the cached login file exists; it never reads it.
 
 manny never sees or stores your credentials. The status refreshes when you come back to the window.
+
+## Existing projects and architecture options
+
+In **Brainstorm**, a project that already has code first gets **Import current architecture**. manny collects the
+file list and the files that describe the system (manifests, routes, schemas, CI, Docker and Terraform files; never
+`.env` or key files, and lines that look like secrets are blanked) and your LLM describes the system as it is and
+flags its issues. You review and save it as `docs/architecture/current.md`.
+
+Then describe what you want to build and click **Propose 2 architectures**: two different options, built on the
+knowledge base below, each with a diagram, pros, cons, effort and which imported issues it fixes. Choose one and it
+is drafted in full (ARCHITECTURE.md, rules, diagrams) for you to review.
+
+Every LLM picker takes an optional model (`opus`, `gemini-2.5-pro`, ...); on the CLI write it as `--llm claude:opus`.
 
 ## Architecture knowledge base
 
